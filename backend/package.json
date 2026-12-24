@@ -4,7 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "jest --runInBand",
+    "test:db": "jest --runInBand tests/database.test.js",
+    "db:migrate": "node scripts/database.js migrate",
+    "db:verify": "node scripts/database.js verify",
+    "db:seed": "node scripts/database.js seed",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },
