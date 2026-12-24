@@ -34,6 +34,7 @@ const FormCombobox = ({
     disabled = false,
     clearable = true,
     searchable = true,
+    inlineOptions = false,
     helperText = '',
     className = '',
     inputClassName = '',
@@ -461,7 +462,7 @@ const FormCombobox = ({
             )}
 
             {/* Combobox Container */}
-            <div className="relative">
+            <div className={inlineOptions ? "relative grid grid-cols-1" : "relative"}>
 
                 {/* Searchable Input */}
                 <input
@@ -500,6 +501,7 @@ const FormCombobox = ({
                     }
                     className={cn(
                         "h-11 w-full px-4",
+                        inlineOptions && "col-start-1 row-start-1",
                         "rounded-xl border border-input",
                         "bg-card text-foreground",
                         "text-sm outline-none",
@@ -531,7 +533,12 @@ const FormCombobox = ({
                 />
 
                 {/* Input Action Icons */}
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                <div className={cn(
+                    "flex items-center gap-2",
+                    inlineOptions
+                        ? "relative col-start-1 row-start-1 mr-3 place-self-center justify-self-end"
+                        : "absolute right-3 top-1/2 -translate-y-1/2"
+                )}>
 
                     {/* Clear Button */}
                     {clearable && hasSelection && !disabled && (
@@ -608,7 +615,7 @@ const FormCombobox = ({
                 {isOpen && (
                     <div
                         className={cn(
-                            "absolute left-0 right-0 top-full",
+                            !inlineOptions && "absolute left-0 right-0 top-full",
                             "mt-2 z-50",
                             "bg-card border border-border",
                             "rounded-xl shadow-lg",
@@ -621,7 +628,10 @@ const FormCombobox = ({
                             id={listId}
                             role="listbox"
                             aria-label={label || placeholder}
-                            className="max-h-60 overflow-y-auto p-1"
+                            className={cn(
+                                "overflow-y-auto p-1",
+                                inlineOptions ? "max-h-36" : "max-h-60"
+                            )}
                         >
 
                             {filteredOptions.map((option, index) => {

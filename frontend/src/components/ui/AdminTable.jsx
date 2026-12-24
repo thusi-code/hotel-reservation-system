@@ -86,6 +86,10 @@ const AdminTable = ({
     page = 1,
     totalPages = 1,
     totalRecords = 0,
+    recordSummary,
+    clientPageSize,
+    recordLabel = 'record',
+    recordLabelPlural = `${recordLabel}s`,
     onPageChange,
     rowKey,
     skeletonRows = 5,
@@ -105,12 +109,27 @@ const AdminTable = ({
         ? data
         : [];
 
-    const safeTotalPages = normalizePage(totalPages);
+    const paginateLocally = Number.isInteger(clientPageSize) &&
+        clientPageSize > 0 && typeof onPageChange === 'function';
+    const safeTotalPages = normalizePage(
+        paginateLocally ? Math.ceil(safeData.length / clientPageSize) : totalPages
+    );
 
     const currentPage = Math.min(
         normalizePage(page),
         safeTotalPages
     );
+
+    const start = paginateLocally ? (currentPage - 1) * clientPageSize : 0;
+    const visibleRows = paginateLocally
+        ? safeData.slice(start, start + clientPageSize)
+        : safeData;
+
+    const label = safeData.length === 1 ? recordLabel : recordLabelPlural;
+    const range = safeData.length
+        ? `Showing ${start + 1}–${start + visibleRows.length} of ${safeData.length} ${label}`
+        : `0 ${label}`;
+    const summary = recordSummary ?? (paginateLocally ? range : null);
 
     const safeSkeletonRows = Math.min(
         normalizePage(skeletonRows),
@@ -269,7 +288,7 @@ const AdminTable = ({
                                 </tr>
                             ))
 
-                        ) : safeData.length === 0 ? (
+                        ) : visibleRows.length === 0 ? (
 
                             /* Empty State */
                             <tr>
@@ -297,7 +316,7 @@ const AdminTable = ({
                         ) : (
 
                             /* Data Rows */
-                            safeData.map((row, rowIndex) => (
+                            visibleRows.map((row, rowIndex) => (
 
                                 <tr
                                     key={getRowKey(row, rowIndex)}
@@ -346,39 +365,46 @@ const AdminTable = ({
             )}
 
             {/* Pagination Controls */}
-            {hasPagination && (
+            {(hasPagination || (summary && !loading)) && (
 
                 <nav
                     aria-label="Table pagination"
                     className={cn(
-                        "px-6 py-3.5 border-t border-border",
-                        "flex flex-col sm:flex-row",
+                        "px-5 py-3 border-t border-border",
+                        "flex flex-wrap",
                         "items-center justify-between gap-3",
                         "text-xs text-muted-foreground"
                     )}
                 >
 
                     {/* Pagination Information */}
-                    <p>
-                        Showing page{' '}
+                    {summary ? (
+                        <div aria-live="polite">{summary}</div>
+                    ) : (
+                        <p>
+                            Showing page{' '}
 
-                        <span className="font-semibold text-foreground">
-                            {currentPage}
-                        </span>
+                            <span className="font-semibold text-foreground">
+                                {currentPage}
+                            </span>
 
-                        {' '}of{' '}
+                            {' '}of{' '}
 
-                        <span className="font-semibold text-foreground">
-                            {safeTotalPages}
-                        </span>
+                            <span className="font-semibold text-foreground">
+                                {safeTotalPages}
+                            </span>
 
-                        {totalRecords > 0 &&
-                            ` (${totalRecords} total items)`
-                        }
-                    </p>
+                            {totalRecords > 0 &&
+                                ` (${totalRecords} total items)`
+                            }
+                        </p>
+                    )}
 
                     {/* Pagination Buttons */}
-                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <div className={cn(
+                        "ml-auto flex flex-wrap items-center justify-end gap-1.5",
+                        !hasPagination && "hidden"
+                    )}>
 
                         {/* Previous Page */}
                         <button
@@ -425,7 +451,7 @@ const AdminTable = ({
                                     "focus-visible:ring-2 focus-visible:ring-ring",
 
                                     currentPage === pageNumber
-                                        ? "bg-purple-600 text-white shadow-sm shadow-purple-200"
+                                        ? "bg-purple-50 text-purple-700 ring-1 ring-purple-200"
                                         : "hover:bg-muted text-muted-foreground"
                                 )}
                             >

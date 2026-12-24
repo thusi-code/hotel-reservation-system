@@ -7,6 +7,7 @@ import { ROLES, isValidRole } from "@/config/permissions";
 import AuthProvider from "@/context/AuthProvider";
 import useAuth from "@/hooks/useAuth";
 import Login from "@/pages/Login";
+import ManagerRooms from "@/pages/manager/ManagerRooms";
 import PlaceholderPage from "@/pages/PlaceholderPage";
 import StaffLanding from "@/pages/StaffLanding";
 import ProtectedRoute from "@/routes/ProtectedRoute";
@@ -59,7 +60,11 @@ function StaffRoutes() {
                             <Route
                                 key={path}
                                 path={path}
-                                element={<PlaceholderPage title={label} />}
+                                element={
+                                    path === "/manager/rooms"
+                                        ? <ManagerRooms />
+                                        : <PlaceholderPage title={label} />
+                                }
                             />
                         ))}
                     </Route>

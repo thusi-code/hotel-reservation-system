@@ -6,21 +6,28 @@ const FilterBar = ({
     onSearchChange,
     searchPlaceholder = 'Search...',
     filters = [],
+    embedded = false,
     onReset,
     rightActions = null,
     className = '',
 }) => {
     return (
         <div
-            className={`bg-white/80 backdrop-blur-md rounded-2xl border
+            className={embedded ? className : `bg-white/80 backdrop-blur-md rounded-2xl border
             border-black/5 shadow-sm p-4 mb-6 ${className}`}
         >
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                <div className="flex flex-1 flex-wrap items-center gap-3">
+                <div className={embedded
+                    ? "grid w-full gap-3 @sm:grid-cols-2 @3xl:grid-cols-[minmax(0,1fr)_11rem_11rem_auto]"
+                    : "flex flex-1 flex-wrap items-center gap-3"
+                }>
 
                     {/* Search Input */}
                     {onSearchChange && (
-                        <div className="relative w-full sm:min-w-[240px] flex-1 max-w-md">
+                        <div className={embedded
+                            ? "relative min-w-0"
+                            : "relative w-full sm:min-w-[240px] flex-1 max-w-md"
+                        }>
                             <Search
                                 size={18}
                                 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
@@ -42,11 +49,14 @@ const FilterBar = ({
                     {filters.map((filter) => (
                         <div
                             key={filter.name || filter.label}
-                            className="flex items-center gap-1.5"
+                            className="relative flex min-w-0 items-center gap-1.5"
                         >
                             {filter.icon && (
                                 <span
-                                    className="text-gray-400"
+                                    className={embedded
+                                        ? "pointer-events-none absolute left-3.5 text-gray-400"
+                                        : "text-gray-400"
+                                    }
                                     aria-hidden="true"
                                 >
                                     {filter.icon}
@@ -54,6 +64,7 @@ const FilterBar = ({
                             )}
 
                             <select
+                                style={embedded && filter.icon ? { paddingLeft: '2.5rem' } : undefined}
                                 value={filter.value}
                                 onChange={(e) => filter.onChange(e.target.value)}
                                 aria-label={filter.label}
@@ -78,10 +89,15 @@ const FilterBar = ({
                             onClick={onReset}
                             title="Reset Filters"
                             aria-label="Reset Filters"
-                            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-xl transition flex items-center gap-1 text-xs font-medium"
+                            className={embedded
+                                ? "h-10 gap-2 rounded-xl text-sm tracking-normal text-gray-700"
+                                : "p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-xl transition flex items-center gap-1 text-xs font-medium"
+                            }
                         >
-                            <RotateCcw size={16} />
-                            <span className="hidden sm:inline">Reset</span>
+                            <span className="flex items-center gap-2">
+                                <RotateCcw size={16} />
+                                {embedded ? "Reset Filters" : <span className="hidden sm:inline">Reset</span>}
+                            </span>
                         </Button>
                     )}
                 </div>

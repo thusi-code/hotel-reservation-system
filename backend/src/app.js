@@ -5,6 +5,7 @@ const helmet = require("helmet");
 const authConfig = require("./config/auth");
 const { authService } = require("./services/auth");
 const authRoutes = require("./routes/auth");
+const roomRoutes = require("./routes/rooms");
 const { fail } = require("./middleware/auth");
 
 function createApp(db) {
@@ -16,7 +17,7 @@ function createApp(db) {
 
   app.use(helmet());
 
-  app.use("/api/auth", (req, res, next) => {
+  app.use(["/api/auth", "/api/rooms", "/api/room-types"], (req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
@@ -29,6 +30,7 @@ function createApp(db) {
   );
 
   app.use("/api/auth", authRoutes());
+  app.use("/api", roomRoutes(db));
 
   app.get("/api/health", (req, res) => {
     res.json({
