@@ -62,10 +62,10 @@ const Topbar = ({
     // USER INFORMATION
     // ========================================
 
+    const name = user?.full_name ?? user?.name;
     const userName =
-        typeof user?.name === 'string' &&
-        user.name.trim()
-            ? user.name.trim()
+        typeof name === 'string' && name.trim()
+            ? name.trim()
             : 'Staff User';
 
     const userEmail =

@@ -70,7 +70,7 @@ const SidebarContent = ({
                 )}
             >
                 <Link
-                    to="/dashboard"
+                    to={`/${role}/dashboard`}
                     onClick={mobile ? onClose : undefined}
                     aria-label="Hotel Reservation Dashboard"
                     className="flex items-center gap-3 group min-w-0"

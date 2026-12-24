@@ -1,25 +1,15 @@
-
 import {
-    LayoutDashboard,
-    Search,
+    BedDouble,
     CalendarCheck,
     CalendarDays,
-    LogIn,
-    LogOut,
-    Users,
-    BedDouble,
-    Layers,
     ChartColumn,
-    History
+    LayoutDashboard,
+    Users
 } from 'lucide-react';
 
-import {
-    PERMISSIONS,
-    hasPermission
-} from './permissions';
+import { PERMISSIONS, hasPermission } from './permissions';
 
 export const NAVIGATION = [
-
     {
         label: 'Main',
         items: [
@@ -31,15 +21,20 @@ export const NAVIGATION = [
             }
         ]
     },
-
     {
         label: 'Operations',
         items: [
             {
-                label: 'Availability',
-                path: '/availability',
-                icon: Search,
-                permission: PERMISSIONS.AVAILABILITY_SEARCH
+                label: 'Rooms',
+                path: '/rooms',
+                icon: BedDouble,
+                permission: PERMISSIONS.ROOM_VIEW
+            },
+            {
+                label: 'Guests',
+                path: '/guests',
+                icon: Users,
+                permission: PERMISSIONS.GUEST_VIEW
             },
             {
                 label: 'Reservations',
@@ -52,77 +47,32 @@ export const NAVIGATION = [
                 path: '/calendar',
                 icon: CalendarDays,
                 permission: PERMISSIONS.CALENDAR_VIEW
-            },
-            {
-                label: 'Check-in',
-                path: '/check-in',
-                icon: LogIn,
-                permission: PERMISSIONS.CHECK_IN
-            },
-            {
-                label: 'Check-out',
-                path: '/check-out',
-                icon: LogOut,
-                permission: PERMISSIONS.CHECK_OUT
             }
         ]
     },
-
     {
         label: 'Management',
         items: [
             {
-                label: 'Guests',
-                path: '/guests',
-                icon: Users,
-                permission: PERMISSIONS.GUEST_VIEW
-            },
-            {
-                label: 'Rooms',
-                path: '/rooms',
-                icon: BedDouble,
-                permission: PERMISSIONS.ROOM_VIEW
-            },
-            {
-                label: 'Room Types',
-                path: '/room-types',
-                icon: Layers,
-                permission: PERMISSIONS.ROOM_TYPE_VIEW
-            }
-        ]
-    },
-
-    {
-        label: 'Reports',
-        items: [
-            {
-                label: 'Occupancy Report',
-                path: '/reports/occupancy',
+                label: 'Reports',
+                path: '/reports',
                 icon: ChartColumn,
                 permission: PERMISSIONS.OCCUPANCY_VIEW
-            },
-            {
-                label: 'Reservation Event History',
-                path: '/reports/reservation-events',
-                icon: History,
-                permission: PERMISSIONS.AUDIT_HISTORY_VIEW
             }
         ]
     }
 ];
 
-// Return only authorized navigation items
 export const getNavigationByRole = (role) => {
-
     return NAVIGATION
         .map(group => ({
             ...group,
-
-            items: group.items.filter(item =>
-                hasPermission(role, item.permission)
-            )
+            items: group.items
+                .filter(item => hasPermission(role, item.permission))
+                .map(item => ({
+                    ...item,
+                    path: `/${role}${item.path}`
+                }))
         }))
-
-        // Remove groups with no authorized items
         .filter(group => group.items.length > 0);
 };

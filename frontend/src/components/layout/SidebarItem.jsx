@@ -12,7 +12,6 @@ const SidebarItem = ({
     return (
         <NavLink
             to={item.path}
-            end={item.path === '/dashboard'}
             onClick={onClick}
             title={collapsed ? item.label : undefined}
             aria-label={collapsed ? item.label : undefined}

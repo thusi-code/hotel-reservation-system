@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Button from "@/components/ui/Button";
-import { isValidRole, ROLES } from "@/config/permissions";
+import { isValidRole } from "@/config/permissions";
 import useAuth from "@/hooks/useAuth";
 import { requestMessage } from "@/services/api";
 
-export default function StaffLanding({ denied = false }) {
+export default function StaffLanding() {
     const { user, logout, isLoggingOut } = useAuth();
     const [error, setError] = useState("");
 
@@ -22,11 +22,16 @@ export default function StaffLanding({ denied = false }) {
         <main className="min-h-screen grid place-items-center bg-slate-50 p-6">
             <section className="space-y-4 text-center">
                 <h1 className="text-2xl font-bold text-slate-800">
-                    {denied ? "Access denied" : user.role === ROLES.MANAGER ? "Manager" : "Receptionist"}
+                    Access denied
                 </h1>
-                {denied ? (
-                    isValidRole(user.role) && <Link className="block text-blue-700 underline" to="/dashboard">Return to your page</Link>
-                ) : <p>Signed in as {user.full_name}</p>}
+                {isValidRole(user.role) && (
+                    <Link
+                        className="block text-blue-700 underline"
+                        to={`/${user.role}/dashboard`}
+                    >
+                        Return to your dashboard
+                    </Link>
+                )}
                 {error && <p role="alert" className="text-red-700">{error}</p>}
                 <Button text="Log out" onClick={signOut} loading={isLoggingOut} />
             </section>
