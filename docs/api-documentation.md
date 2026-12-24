@@ -1,65 +1,114 @@
-# API Documentation — Hotel Reservation and Check-In System
+# Hotel Reservation and Check-In System API
 
-## 1. Overview
+## 1. API Overview
 
-This document defines the REST API contract for the staff-side hotel reservation system. This version covers authentication only. Additional modules will be documented as development progresses.
+The Express application registers **11 endpoints**. This reference describes the source code. Examples use fictional values and illustrate response shapes. They are not captured responses.
 
-**Status:** Implemented. All 15 [basic API tests](testing.md) passed. Advanced security checks remain pending.
+| Module | Registered operations | Count |
+|---|---|---:|
+| Health | Service status | 1 |
+| Authentication | Login, current user, logout | 3 |
+| Room types | List, create, update | 3 |
+| Rooms | List, create, update | 3 |
+| Availability | Search by stay dates and optional room type | 1 |
 
-**Related documents:** [Requirements](requirements.md) (FR-01, NFR-01, DR-03), [Role Permissions](permission-matrix.md), and [Database Design](database-design.md).
+### Health check — GET `/api/health`
 
-
-| Property | Value |
-|---|---|
-| Local base URL | `http://localhost:5000/api` |
-| Protocol | HTTP locally; HTTPS in production |
-| Data format | JSON |
-| Authentication | JWT in an HttpOnly cookie |
-| Roles | `manager`, `receptionist` |
-
-Successful responses contain `success: true` and, where applicable, `message` and `data`. Error responses contain `success: false` and `message`; field validation errors additionally contain an `errors` object. Authentication responses must use `Cache-Control: no-store`.
-
-## 3. Authentication endpoints
-
-| ID | Method | Path (relative to base URL) | Access |
-|---|---|---|---|
-| AUTH-01 | POST | `/auth/login` | Public |
-| AUTH-02 | GET | `/auth/me` | Manager, Receptionist |
-| AUTH-03 | POST | `/auth/logout` | Manager, Receptionist |
-
-### AUTH-01 — Staff login
-
-Authenticates staff using their username and password and establishes an authenticated session.
-
-**Request:** `POST /api/auth/login`
-
-**Content-Type:** `application/json`
+Public. No parameters or body. Returns **200** when the handler responds. The server checks the database at startup, but this endpoint does not check live database connectivity.
 
 ```json
 {
-  "username": "manager01",
-  "password": "ExamplePassword123!"
+  "success": true,
+  "message": "Hotel Reservation API is running"
 }
 ```
 
-The credentials above are illustrative, not actual seed credentials.
+### Requirements coverage
 
-| Field | Type | Required | Validation |
-|---|---|---|---|
-| username | String | Yes | Trim surrounding whitespace; non-blank; maximum 50 characters; case-sensitive lookup |
-| password | String | Yes | Non-empty, maximum 72 UTF-8 bytes to prevent bcrypt truncation; preserve whitespace exactly |
+Compared with the [requirements](requirements.md), [permission matrix](permission-matrix.md) and [database design](database-design.md):
 
-Login accepts JSON up to 8 KiB. An overlong username or a username containing NUL returns `Invalid username`. An oversized password returns `Password exceeds 72 bytes`. Missing, empty or non-string fields use the required messages below. Malformed or oversized JSON returns 400 with `Validation failed`.
+- **Implemented:** Staff sessions (FR-01), room and type administration (FR-02) and availability search (FR-04). The registered room operations match the role matrix. There are no room or type deletion routes.
+- **Missing from the API:** Guest registration, updates, details and history (FR-03), booking preview and confirmation (FR-05), check-in, check-out and cancellation (FR-06), reservation lists, filters and calendar (FR-07), booked room counts (FR-08) and reservation event history (FR-09).
+- **Limits of coverage:** The schema defines reservation constraints and generated totals. No registered booking workflow performs the confirmation-time availability check, rate snapshot, atomic booking and event creation, or lifecycle transitions. Concurrent confirmation behavior cannot be verified from the room routes. The health check is public despite the general endpoint protection language in NFR-01.
 
-**Processing rules**
+Source references include [route registration](../backend/src/app.js), [auth routes](../backend/src/routes/auth.js), [room routes](../backend/src/routes/rooms.js), [auth middleware](../backend/src/middleware/auth.js), [session service](../backend/src/services/auth.js), [room service](../backend/src/services/rooms.js) and the [schema migration](../database/migrations/001_initial_schema.sql).
 
-1. Validate the request on the server.
-2. Retrieve the user from `users` using a parameterized query.
-3. Verify the password against `password_hash` using bcrypt. Use comparable verification work for unknown usernames to reduce account enumeration through timing.
-4. Generate a signed JWT using the stored user ID and role.
-5. Set the authentication cookie and return only permitted user fields.
+## 2. Base URL
 
-**Success — 200 OK**
+The local default is `http://localhost:5000/api`. The server port is configurable through `PORT`. Paths below include `/api`. When using the [Axios client](../frontend/src/services/api.js), set `VITE_API_URL` to the base URL and append only the portion after `/api`.
+
+Axios sends credentials and uses a 10-second timeout. The [authentication service](../frontend/src/services/auth.service.js) reads `data.user` from the response body. The [rooms service](../frontend/src/services/rooms.service.js) loads rooms and types in parallel, sends availability filters as query parameters and reads mutation messages. Inventory filtering and pagination in the Manager UI operate on complete collections.
+
+## 3. Authentication and Authorization
+
+| Access designation | Requirements |
+|---|---|
+| Public | No session required |
+| Staff | Valid session for `manager` or `receptionist` |
+| Manager | Valid session with current database role `manager` |
+
+- Login sets an `access_token` cookie containing a signed JWT. Its lifetime is one hour. The cookie uses `HttpOnly`, `SameSite=Strict`, `Path=/api` and `Secure` in production. The response body does not contain the token.
+- Protected requests verify the token, expiry and revocation status, then reload the staff account. The current database role determines permissions. A missing account or invalid staff role fails authentication.
+- Credentialed CORS allows the configured frontend origin. **Every POST and PATCH requires an `Origin` header exactly matching `FRONTEND_ORIGIN`**, including login and logout. Missing or mismatched origins produce 403 when checked. Login and logout check origin first. Room writes check authentication and role first, then origin.
+- Authentication and room endpoints set `Cache-Control: no-store`. The frontend clears its user state after a 401 outside login.
+
+## 4. Common Request and Response Format
+
+Use `Content-Type: application/json` for requests with bodies. Only the inputs described under each endpoint are needed. GET requests and logout need no body. Success responses contain `success: true` and may include `message` or `data`. List endpoints return arrays without pagination metadata. An empty result is a successful response.
+
+Handled errors use this envelope. Login field errors also include `errors`.
+
+```json
+{
+  "success": false,
+  "message": "Authentication required"
+}
+```
+
+### Room and room type writes
+
+- Send a nonempty JSON object containing only the listed writable fields. Unknown keys, arrays, empty bodies and malformed JSON return 400. The server generates `id`. The joined `room_type_name` is read-only.
+- PATCH accepts any nonempty subset of the writable fields. Omitted fields retain their values. A supplied field follows the same validation as on creation. Only `description` accepts `null`.
+- Path IDs and query IDs use decimal digits from `1` through `2147483647`, without signs, whitespace or leading zeros. Body IDs must be JSON integers.
+- Room numbers and type names are trimmed before length checks and storage. The database enforces uniqueness separately for each field. The API does not fold case for uniqueness. Text fields reject NUL characters.
+
+## 5. HTTP Status Codes
+
+| Code | Meaning |
+|---|---|
+| 200 | Successful read, update, login or logout |
+| 201 | Room or room type created |
+| 400 | Invalid input, JSON parsing failure, unsupported room query or invalid room type reference |
+| 401 | `Authentication required` on protected routes, or invalid login credentials |
+| 403 | `Forbidden` for insufficient role or failed origin check |
+| 404 | Valid PATCH ID with no matching room or room type |
+| 409 | Duplicate room number or room type name |
+| 429 | Login attempt limit exceeded |
+| 500 | Unexpected failure handled as `Internal server error` |
+
+The endpoint sections list operation-specific errors. **All protected endpoints** may return 401, **all writes** may return 403, and unexpected failures use the shared 500 response. The JSON 404 documented here applies to missing records. Unregistered URLs have no custom JSON handler.
+
+## 6. Authentication APIs
+
+### AUTH-01 — Staff login
+
+**POST `/api/auth/login` · Public · Trusted origin required**
+
+Authenticates a staff account and sets the session cookie. The JSON body is limited to 8 KiB. The password value below is a placeholder.
+
+```json
+{
+  "username": "sample_manager",
+  "password": "<redacted>"
+}
+```
+
+| Required field | Validation |
+|---|---|
+| `username` | String, trimmed, nonblank, at most 50 characters, no NUL. Lookup uses the stored username without case folding. |
+| `password` | Nonempty string of at most 72 UTF-8 bytes. Whitespace is preserved. The server verifies the stored bcrypt hash. |
+
+**200 OK**
 
 ```json
 {
@@ -69,16 +118,14 @@ Login accepts JSON up to 8 KiB. An overlong username or a username containing NU
     "user": {
       "id": 1,
       "full_name": "Hotel Manager",
-      "username": "manager01",
+      "username": "sample_manager",
       "role": "manager"
     }
   }
 }
 ```
 
-The JWT is delivered through `Set-Cookie`, not the JSON body.
-
-**Validation failure — 400 Bad Request**
+**Errors:** 400 for invalid fields or malformed or oversized JSON. Parser failures return `Validation failed` without field details. Missing fields produce the following response.
 
 ```json
 {
@@ -91,35 +138,15 @@ The JWT is delivered through `Set-Cookie`, not the JSON body.
 }
 ```
 
-**Invalid credentials — 401 Unauthorized**
+Invalid credentials return 401 with `Invalid username or password`. The in-memory limiter allows 10 attempts per IP in 15 minutes and discounts successful requests after completion. Excess attempts return 429 with `Too many login attempts. Please try again later.`
 
-```json
-{
-  "success": false,
-  "message": "Invalid username or password"
-}
-```
+### AUTH-02 — Get the current user
 
-| Status | Meaning |
-|---|---|
-| 200 | Authentication successful |
-| 400 | Invalid request or field values |
-| 401 | Invalid credentials |
-| 403 | Untrusted request origin |
-| 429 | Too many login attempts |
-| 500 | Unexpected server error |
+**GET `/api/auth/me` · Staff**
 
-### AUTH-02 — Get current user
+Restores the signed-in user's profile. No parameters. Invalid sessions return the shared 401 response.
 
-Retrieves the authenticated staff member's details and supports session restoration after a page refresh.
-
-**Request:** `GET /api/auth/me`
-
-**Authentication:** Valid authentication cookie. No request body or query parameters.
-
-Verify the JWT and revocation status, then load the current user and role from the database. Reject tokens for users that no longer exist.
-
-**Success — 200 OK**
+**200 OK**
 
 ```json
 {
@@ -128,39 +155,20 @@ Verify the JWT and revocation status, then load the current user and role from t
     "user": {
       "id": 1,
       "full_name": "Hotel Manager",
-      "username": "manager01",
+      "username": "sample_manager",
       "role": "manager"
     }
   }
 }
 ```
 
-**Failure — 401 Unauthorized**
+### AUTH-03 — Log out
 
-```json
-{
-  "success": false,
-  "message": "Authentication required"
-}
-```
+**POST `/api/auth/logout` · Staff · Trusted origin required**
 
-| Status | Meaning |
-|---|---|
-| 200 | Current user retrieved |
-| 401 | Missing, invalid, expired or revoked token, or missing user |
-| 500 | Unexpected server error |
+No parameters. Clears the cookie and revokes the current token ID until expiry. An invalid session returns 401 after the origin check. Revocations are held in memory, so they are lost on restart and are not shared across server instances.
 
-### AUTH-03 — Staff logout
-
-Terminates the current authenticated session.
-
-**Request:** `POST /api/auth/logout`
-
-**Authentication:** Valid authentication cookie. No request body or query parameters.
-
-Verify the token, revoke its unique token ID until expiration, and clear the authentication cookie using the matching cookie name, path and domain configuration. The frontend clears authenticated user state and navigates to the login page.
-
-**Success — 200 OK**
+**200 OK**
 
 ```json
 {
@@ -169,91 +177,295 @@ Verify the token, revoke its unique token ID until expiration, and clear the aut
 }
 ```
 
-**Failure — 401 Unauthorized**
+## 7. Room Type APIs
+
+### TYPE-01 — List room types
+
+**GET `/api/room-types` · Staff**
+
+Returns all types ordered by name. No filters or path parameters. Only shared errors apply.
+
+**200 OK**
+
+```json
+{
+  "success": true,
+  "data": {
+    "roomTypes": [
+      {
+        "id": 2,
+        "name": "Deluxe",
+        "description": "Includes a seating area."
+      }
+    ]
+  }
+}
+```
+
+### TYPE-02 — Create a room type
+
+**POST `/api/room-types` · Manager**
+
+Creates a category for individual rooms. Capacity, pricing and active status belong to rooms.
+
+| Field | Required | Validation |
+|---|---|---|
+| `name` | Yes | Unique, nonblank string of at most 50 characters |
+| `description` | No | String or `null`. Omission stores `null`. The API preserves supplied whitespace. |
+
+**Request body**
+
+```json
+{
+  "name": "Deluxe",
+  "description": "Includes a seating area."
+}
+```
+
+**201 Created**
+
+```json
+{
+  "success": true,
+  "message": "Room type created successfully.",
+  "data": {
+    "roomType": {
+      "id": 2,
+      "name": "Deluxe",
+      "description": "Includes a seating area."
+    }
+  }
+}
+```
+
+**Errors:** 400 for invalid fields or body. Duplicate names return 409 with `Room type name already exists.`
+
+### TYPE-03 — Update a room type
+
+**PATCH `/api/room-types/:id` · Manager**
+
+Path `id` identifies the room type. Supply `name`, `description` or both using TYPE-02 validation. Rename a type to update its displayed name in subsequent joined room results. Send `null` to clear the description.
+
+**Request body for `/api/room-types/2`**
+
+```json
+{
+  "description": null
+}
+```
+
+**200 OK**
+
+```json
+{
+  "success": true,
+  "message": "Room type updated successfully.",
+  "data": {
+    "roomType": {
+      "id": 2,
+      "name": "Deluxe",
+      "description": null
+    }
+  }
+}
+```
+
+**Errors:** 400 for an invalid ID or body, 404 with `Room type not found.` and 409 for a duplicate name.
+
+## 8. Room APIs
+
+### ROOM-01 — List and filter rooms
+
+**GET `/api/rooms` · Staff**
+
+Returns active and inactive rooms ordered by room number as text. Each record includes the name of its linked room type. The PostgreSQL decimal rate is returned as a JSON string.
+
+| Optional query parameter | Behavior |
+|---|---|
+| `search` | Trimmed, case-insensitive literal substring of the room number. Empty text matches all. NUL is rejected. |
+| `room_type_id` | Positive ID matching the room's type. An unknown valid ID returns an empty list. |
+| `is_active` | Exact lowercase `true` or `false`. Omit to include both statuses. |
+
+Filters are combined. For example, `GET /api/rooms?search=20&room_type_id=2&is_active=true` can return the following result.
+
+**200 OK**
+
+```json
+{
+  "success": true,
+  "data": {
+    "rooms": [
+      {
+        "id": 8,
+        "room_number": "208",
+        "room_type_id": 2,
+        "room_type_name": "Deluxe",
+        "capacity": 2,
+        "nightly_rate": "125.00",
+        "is_active": true
+      }
+    ]
+  }
+}
+```
+
+**Errors:** 400 for invalid, repeated or unsupported query parameters, including server-side pagination parameters.
+
+### ROOM-02 — Create a room
+
+**POST `/api/rooms` · Manager**
+
+Creates one room linked to an existing room type.
+
+| Field | Required | Validation |
+|---|---|---|
+| `room_number` | Yes | Unique, nonblank string of at most 10 characters |
+| `room_type_id` | Yes | JSON integer from 1 to 2147483647 referencing an existing type |
+| `capacity` | Yes | JSON integer from 1 to 2147483647 |
+| `nightly_rate` | Yes | JSON number or decimal string. Its string representation must have 1–8 whole digits and optionally a decimal point followed by 1–2 digits. Range 0.01–99999999.99, compatible with `NUMERIC(10,2)`. |
+| `is_active` | No | JSON boolean, defaults to `true`. Quoted booleans are invalid in a body. |
+
+**Request body**
+
+```json
+{
+  "room_number": "208",
+  "room_type_id": 2,
+  "capacity": 2,
+  "nightly_rate": "125.00"
+}
+```
+
+**201 Created**
+
+```json
+{
+  "success": true,
+  "message": "Room created successfully.",
+  "data": {
+    "room": {
+      "id": 8,
+      "room_number": "208",
+      "room_type_id": 2,
+      "room_type_name": "Deluxe",
+      "capacity": 2,
+      "nightly_rate": "125.00",
+      "is_active": true
+    }
+  }
+}
+```
+
+**Errors:** 400 for invalid input, including `Room type does not exist.` for a missing reference. A duplicate number returns 409.
 
 ```json
 {
   "success": false,
-  "message": "Authentication required"
+  "message": "Room number already exists."
 }
 ```
 
-| Status | Meaning |
-|---|---|
-| 200 | Session terminated |
-| 401 | Missing or invalid authentication |
-| 403 | Untrusted request origin |
-| 500 | Unexpected server error |
+### ROOM-03 — Update room details, rate or active status
 
-## 4. Authentication and security rules
+**PATCH `/api/rooms/:id` · Manager**
 
-| Setting | Implementation |
-|---|---|
-| Password hashing | bcrypt, cost 12 for new hashes |
-| JWT signing algorithm | HS256, explicitly restricted during verification |
-| JWT claims | `sub` (user ID), `role`, `jti`, `iat`, `exp` |
-| Token lifetime | 1 hour |
-| Cookie name | `access_token` |
-| Cookie attributes | HttpOnly, SameSite=Strict, Path=/api; Secure in HTTPS production; Max-Age=3600 seconds |
-| Token revocation | In-memory denylist for the local prototype, with expired entries removed |
-| Refresh tokens | Not included |
+Path `id` identifies the room. Supply one or more ROOM-02 fields. Use `is_active: false` to deactivate or `is_active: true` to reactivate. The room remains in the inventory either way.
 
-- Use the existing `users` table; do not expose password hashes or credentials in responses or logs.
-- Create fictional staff accounts through a seed script; no public registration endpoint is required.
-- Keep database credentials and JWT signing secrets outside version control.
-- Allow 10 failed login attempts per IP per 15-minute window in memory. Successful requests are discounted after completion. Excess requests return 429.
-- Restrict credentialed CORS to the configured frontend origin. Validate the Origin header against trusted origins on state-changing browser requests, including login and logout; reject missing or untrusted origins for these endpoints.
-- Authenticate protected requests on the server and enforce default-deny authorization using the current database role and the permission matrix. Return 401 for unauthenticated requests and 403 for insufficient permissions.
-- Use generic error messages for unexpected server failures; do not expose stack traces or database details.
-- Registration, password reset, and staff account management are outside the current scope.
-
-**Shared error examples**
-
-`403 Forbidden`
+**Request body for `/api/rooms/8`**
 
 ```json
-{"success": false, "message": "Forbidden"}
+{
+  "nightly_rate": "135.00",
+  "is_active": false
+}
 ```
 
-`429 Too Many Requests`
+**200 OK**
 
 ```json
-{"success": false, "message": "Too many login attempts. Please try again later."}
+{
+  "success": true,
+  "message": "Room updated successfully.",
+  "data": {
+    "room": {
+      "id": 8,
+      "room_number": "208",
+      "room_type_id": 2,
+      "room_type_name": "Deluxe",
+      "capacity": 2,
+      "nightly_rate": "135.00",
+      "is_active": false
+    }
+  }
+}
 ```
 
-`500 Internal Server Error`
+**Errors:** 400 for invalid ID, body or type reference, 404 with `Room not found.` and 409 for a duplicate room number.
+
+**Reservation impact:** The update modifies only the room and acquires a PostgreSQL row lock. Deactivation excludes the room from subsequent availability searches without cancelling or editing existing reservations. Rate changes leave saved reservation rates and totals intact because totals use the reservation's own snapshot.
+
+## 9. Room Availability API
+
+### AVAIL-01 — Find available rooms
+
+**GET `/api/rooms/availability` · Staff**
+
+Returns matching active rooms ordered by room number. This read does not hold a room, create a reservation or guarantee availability at a later time.
+
+| Query parameter | Required | Validation |
+|---|---|---|
+| `arrival` | Yes | Real calendar date in exact `YYYY-MM-DD` format, year 0001–9999 |
+| `departure` | Yes | Same format, strictly later than arrival |
+| `room_type_id` | No | Positive ID. An unknown valid ID yields no matches. |
+
+Dates are validated using UTC calendar values before the availability query. The API compares date-only values and imposes no future-date restriction.
+
+**Example request** — `GET /api/rooms/availability?arrival=2026-01-12&departure=2026-01-14&room_type_id=2`
+
+**200 OK**
 
 ```json
-{"success": false, "message": "Internal server error"}
+{
+  "success": true,
+  "data": {
+    "rooms": [
+      {
+        "id": 8,
+        "room_number": "208",
+        "room_type_id": 2,
+        "room_type_name": "Deluxe",
+        "capacity": 2,
+        "nightly_rate": "125.00",
+        "is_active": true
+      }
+    ]
+  }
+}
 ```
 
-**Prototype limitation:** In-memory token revocation is lost on server restart and is not shared across multiple server instances. An unexpired revoked token may become valid again after a restart. Persistent revocation or server-side session storage is required for reliable production logout.
+**200 OK with no matches**
 
-## 5. Frontend integration
+```json
+{
+  "success": true,
+  "data": {
+    "rooms": []
+  }
+}
+```
 
-- Submit username and password from the common login form to AUTH-01.
-- Enable credentials on API requests (Axios `withCredentials: true`). Do not store JWTs in localStorage or sessionStorage.
-- Use the returned role for navigation and UI permissions; backend authorization remains authoritative.
-- Call AUTH-02 when restoring authentication state after a page refresh.
-- Call AUTH-03 on logout; clear local user state after success or an unauthenticated response. Handle network/server failures without claiming server-side logout succeeded.
-- Display field errors and general authentication errors, and prevent duplicate submissions while loading.
+**Overlap rules**
 
-Frontend dashboard paths remain outside this module.
+- A stay includes arrival and excludes departure, written `[arrival, departure)`.
+- A reservation for the same room conflicts when its arrival is **before** the requested departure and its departure is **after** the requested arrival.
+- `confirmed`, `checked_in` and `checked_out` reservations block overlaps. `cancelled` reservations do not.
+- A January 10–12 stay conflicts with January 11–13. A January 12–14 stay can follow it immediately if the room is active and has no other conflict.
 
-## 6. Verification checklist
+**Errors:** 400 for missing or invalid dates, zero-night or reversed stays, an invalid type ID, repeated parameters or unsupported keys. Missing or malformed dates return `Enter valid arrival and departure dates in YYYY-MM-DD format.` Equal or reversed dates return the following response.
 
-| Scenario | Expected result |
-|---|---|
-| Valid credentials for either role | 200, correct user and cookie |
-| Missing or invalid fields | 400 |
-| Unknown username or incorrect password | 401, identical error message |
-| Valid current-user request | 200, no sensitive fields |
-| Missing, expired or tampered JWT | 401 |
-| Valid user with insufficient permissions | 403 on a restricted API |
-| Successful logout | 200, cookie cleared and token revoked |
-| Reuse revoked token within the running server | 401 |
-| Excessive login attempts | 429 |
-| Untrusted origin on login or logout | 403 |
-| Page refresh with valid session | Authentication restored |
-
-See [test evidence](testing.md) for the executed subset. Browser integration and advanced security tests remain deferred.
+```json
+{
+  "success": false,
+  "message": "Departure must be after arrival."
+}
+```
