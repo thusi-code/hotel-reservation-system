@@ -18,10 +18,12 @@ import FilterBar from "@/components/ui/FilterBar";
 import PageHeader from "@/components/ui/PageHeader";
 import PageNavbar from "@/components/ui/PageNavbar";
 import StatCard from "@/components/ui/StatCard";
+import { hasPermission, PERMISSIONS } from "@/config/permissions";
+import useAuth from "@/hooks/useAuth";
 import { showConfirmation, showError, showSuccess } from "@/lib/alerts";
+import RoomEditor from "@/pages/manager/RoomEditor";
 import { getInventory, roomError, saveRoom } from "@/services/rooms.service";
 import RoomAvailability from "./RoomAvailability";
-import RoomEditor from "./RoomEditor";
 import RoomTable from "./RoomTable";
 
 const tabs = [
@@ -67,16 +69,30 @@ function RoomSummary({ rooms }) {
     );
 }
 
-export default function ManagerRooms() {
+export default function Rooms() {
+    const { user } = useAuth();
+    const role = user?.role;
     const [params] = useSearchParams();
     const tab = tabs.find(item => item.value === params.get("tab")) ?? tabs[0];
     const isType = tab.value === "types";
+    const canUpdateRooms = hasPermission(role, PERMISSIONS.ROOM_UPDATE);
+    const canUpdateTypes = hasPermission(role, PERMISSIONS.ROOM_TYPE_UPDATE);
+    const canCreateRooms = hasPermission(role, PERMISSIONS.ROOM_CREATE);
+    const canCreateTypes = hasPermission(role, PERMISSIONS.ROOM_TYPE_CREATE);
+    const canCreate = isType ? canCreateTypes : canCreateRooms;
+    const canManage = canCreateRooms || canUpdateRooms || canCreateTypes || canUpdateTypes;
+
     const [inventory, setInventory] = useState(null);
     const [error, setError] = useState("");
     const [revision, setRevision] = useState(0);
     const [filters, setFilters] = useState(emptyFilters);
     const [editor, setEditor] = useState(null);
     const [changing, setChanging] = useState(null);
+
+    function canOpenEditor({ isType, record }) {
+        if (isType) return record ? canUpdateTypes : canCreateTypes;
+        return record ? canUpdateRooms : canCreateRooms;
+    }
 
     useEffect(() => {
         const controller = new AbortController();
@@ -109,7 +125,7 @@ export default function ManagerRooms() {
     }
 
     async function toggleStatus(room) {
-        if (changing) return;
+        if (!canUpdateRooms || changing) return;
         setChanging(room.id);
 
         try {
@@ -127,6 +143,14 @@ export default function ManagerRooms() {
     }
 
     const { rooms = [], types = [] } = inventory ?? {};
+
+    function emptyRoomHint() {
+        if (rooms.length) return undefined;
+        if (!canCreateRooms) return "No rooms have been added yet.";
+        if (!types.length) return "Create a room type in Room Types first.";
+        return "Add a room to get started.";
+    }
+
     const options = types.map(type => ({ label: type.name, value: type.id }));
     const search = filters.search.trim().toLowerCase();
     const filtered = rooms.filter(room =>
@@ -172,7 +196,7 @@ export default function ManagerRooms() {
         );
     }
 
-    const addButton = (
+    const addButton = canCreate && (
         <Button
             text={isType ? "Add Room Type" : "Add Room"}
             variant="primary"
@@ -214,13 +238,17 @@ export default function ManagerRooms() {
             return (
                 <RoomTable
                     label="Room Types"
-                    description="Manage the categories used to group rooms."
+                    description={canUpdateTypes
+                        ? "Manage the categories used to group rooms."
+                        : "View room categories and their descriptions."}
                     accessory={addButton}
                     types
                     rows={types}
-                    actions={actions}
+                    actions={canUpdateTypes ? actions : undefined}
                     emptyMessage="No room types yet"
-                    emptySubMessage="Add a room type to start setting up rooms."
+                    emptySubMessage={canCreateTypes
+                        ? "Add a room type to start setting up rooms."
+                        : "Room types will appear here when they are added."}
                 />
             );
         }
@@ -231,15 +259,15 @@ export default function ManagerRooms() {
                 <RoomTable
                     pageKey={JSON.stringify(filters)}
                     label="All Rooms"
-                    description="Manage room details, nightly rates and active status."
+                    description={canUpdateRooms
+                        ? "Manage room details, nightly rates and active status."
+                        : "View room details, nightly rates and active status."}
                     accessory={addButton}
                     rows={filtered}
-                    actions={actions}
+                    showStatus
+                    actions={canUpdateRooms ? actions : undefined}
                     emptyMessage={rooms.length ? "No matching rooms" : "No rooms yet"}
-                    emptySubMessage={
-                        !types.length ? "Create a room type in Room Types first."
-                            : !rooms.length ? "Add a room to get started." : undefined
-                    }
+                    emptySubMessage={emptyRoomHint()}
                 >
                     <FilterBar
                         embedded
@@ -278,8 +306,10 @@ export default function ManagerRooms() {
     return (
         <div className="@container min-w-0">
             <PageHeader
-                title="Rooms Management"
-                description="Manage rooms, room types and room availability."
+                title={canManage ? "Rooms Management" : "Rooms"}
+                description={canManage
+                    ? "Manage rooms, room types and room availability."
+                    : "View rooms and room types, and check availability."}
                 centered={false}
                 className="mb-6 sm:mb-6 md:mb-6"
                 titleClassName="text-2xl md:text-2xl lg:text-2xl font-semibold tracking-normal"
@@ -287,7 +317,7 @@ export default function ManagerRooms() {
             />
             <PageNavbar items={tabs} />
             {content()}
-            {editor && (
+            {editor && canOpenEditor(editor) && (
                 <RoomEditor
                     {...editor}
                     options={options}

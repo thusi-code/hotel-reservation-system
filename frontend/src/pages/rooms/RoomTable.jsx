@@ -55,6 +55,7 @@ export default function RoomTable({
     children,
     state,
     types = false,
+    showStatus = false,
     actions,
     loading,
     label,
@@ -68,8 +69,11 @@ export default function RoomTable({
 
     const columns = types ? [...typeColumns] : [...roomColumns];
 
+    if (showStatus) {
+        columns.push({ header: "Status", id: "status", render: renderStatus });
+    }
+
     if (actions) {
-        if (!types) columns.push({ header: "Status", id: "status", render: renderStatus });
         columns.push({
             header: "Actions",
             id: "actions",

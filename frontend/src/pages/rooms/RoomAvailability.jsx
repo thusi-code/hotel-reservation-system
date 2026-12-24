@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarDays, CircleAlert, Inbox, Layers, Loader2, RotateCcw, Search } from "lucide-react";
 
 import Button from "@/components/ui/Button";
+import CardHeader from "@/components/ui/CardHeader";
 import FormCombobox from "@/components/ui/FormCombobox";
 import FormInput from "@/components/ui/FormInput";
-import CardHeader from "@/components/ui/CardHeader";
 import { getAvailability, roomError } from "@/services/rooms.service";
 import RoomTable from "./RoomTable";
 

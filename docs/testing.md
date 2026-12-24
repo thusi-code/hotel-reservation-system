@@ -1,4 +1,4 @@
-# Authentication testing
+# Authentication and rooms testing
 
 Jest and Supertest exercise the Express app against PostgreSQL. Follow the
 [README](../README.md) for DB_HOST, DB_PORT, DB_USER and DB_PASSWORD.
@@ -95,3 +95,17 @@ checked by source diff. No screenshot comparison or cross-browser testing
 was performed. The temporary pages verify role routing only. Full AC-05
 coverage depends on future protected modules. Advanced security checks
 listed above remain deferred.
+
+## Shared Rooms page — pending regression checks
+
+These cases cover FR-02, FR-04 and AC-05. All are **not executed**.
+
+| ID | Scenario | Expected behavior |
+|---|---|---|
+| ROOM-UI-01 | Open Rooms from the Receptionist sidebar and visit each tab directly. | The protected page opens at `/receptionist/rooms`. Rooms show status, capacity and rate. Room Types shows names and descriptions. Neither table exposes actions or editors. |
+| ROOM-UI-02 | Search by number, filter by type and status, change pages and reset. | Both active and inactive rooms are accessible. Counts reflect matches, filters reset pagination and empty results offer no management actions. |
+| ROOM-UI-03 | Search availability with invalid, equal and reversed dates, then valid dates with a type filter. Change dates during a pending search. | Invalid ranges trigger no availability request. Results show matching active rooms, nights and counts. Old results disappear. No booking controls appear. |
+| ROOM-UI-04 | Compare overlapping, adjacent and cancelled stays. | Confirmed, checked-in and checked-out overlaps block availability. Adjacent and cancelled stays do not. |
+| ROOM-UI-05 | Open the Manager route and exercise room and type editors and status confirmations. | Manager controls remain available. Changes refresh inventory and cancelling a confirmation leaves the room unchanged. |
+| ROOM-API-01 | Check room, type and availability reads for both roles and without a session. | Valid staff reads return 200. Missing sessions return 401. |
+| ROOM-API-02 | Check room and type creation and updates without a session and as a Receptionist. | Missing sessions return 401. Receptionist requests return 403. Neither changes inventory. |
