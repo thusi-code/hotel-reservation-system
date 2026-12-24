@@ -9,6 +9,7 @@ import useAuth from "@/hooks/useAuth";
 import Login from "@/pages/Login";
 import PlaceholderPage from "@/pages/PlaceholderPage";
 import Rooms from "@/pages/rooms/Rooms";
+import Guests from "@/pages/guests/Guests";
 import StaffLanding from "@/pages/StaffLanding";
 import ProtectedRoute from "@/routes/ProtectedRoute";
 
@@ -61,9 +62,10 @@ function StaffRoutes() {
                                 key={path}
                                 path={path}
                                 element={
-                                    path === `/${role}/rooms`
-                                        ? <Rooms />
-                                        : <PlaceholderPage title={label} />
+                                    {
+                                        [`/${role}/rooms`]: <Rooms />,
+                                        [`/${role}/guests`]: <Guests />
+                                    }[path] ?? <PlaceholderPage title={label} />
                                 }
                             />
                         ))}

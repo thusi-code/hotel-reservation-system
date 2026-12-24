@@ -109,3 +109,35 @@ These cases cover FR-02, FR-04 and AC-05. All are **not executed**.
 | ROOM-UI-05 | Open the Manager route and exercise room and type editors and status confirmations. | Manager controls remain available. Changes refresh inventory and cancelling a confirmation leaves the room unchanged. |
 | ROOM-API-01 | Check room, type and availability reads for both roles and without a session. | Valid staff reads return 200. Missing sessions return 401. |
 | ROOM-API-02 | Check room and type creation and updates without a session and as a Receptionist. | Missing sessions return 401. Receptionist requests return 403. Neither changes inventory. |
+
+## Guest management
+
+Run `npm test` in `backend` with PostgreSQL configured as in the README.
+The [guest integration suite](../backend/tests/guests.test.js) checks the database name
+before using the standard fixtures in `hotel_reservation_test`. Staff fixtures, guest
+edits and room price changes run inside a transaction with per-test savepoints.
+Use fictional contacts only. Run `npm run lint` and `npm run build` in `frontend`.
+
+| Case | Requirements | Verification |
+|---|---|---|
+| GUEST-API-01 | NFR-01, AC-05 | All five anonymous requests return 401. Manager writes and untrusted writes return 403 and leave guests unchanged. |
+| GUEST-API-02 | FR-03, NFR-02, AC-06 | Register Unicode names with shared contacts, search all three fields, read details, patch one field, clear email and check empty history. |
+| GUEST-API-03 | NFR-01, NFR-02, NFR-03 | Reject invalid bodies, immutable fields, IDs and queries. Verify 404 for missing guests and unchanged records after invalid writes. |
+| GUEST-API-04 | FR-03, NFR-02, AC-06 | Compare ordered history to all matching references. Check all four statuses, dates, snapshots and totals after guest edits and room deactivation and repricing. |
+| GUEST-UI-01 | FR-03, NFR-03, AC-05 | Visit each role's Guests link. Check for details and history on both, Add and Edit only for Receptionists, and no Delete. Try the opposite role's URL and expect access denied. |
+| GUEST-UI-02 | FR-03, NFR-03, AC-06 | Register a fictional guest, correct blank fields, check success, edit the phone, clear email and reopen details. Verify the empty history message and cancelled bookings on seeded Sample Guest 4. |
+| GUEST-UI-03 | NFR-03 | Search rapidly, reset, change pages and toggle the sidebar at mobile, tablet and desktop widths. Check table scrolling, keyboard dismissal and focus return. Simulate a failed save and retry with the original values. |
+| GUEST-DEV-01 | NFR-04 | Run Jest, ESLint and the Vite production build. Check Rooms and Guests pagination after changes to the shared table. |
+
+These checks cover the guest portion of AC-05 and AC-06. The complete reservation lifecycle remains outside this suite.
+
+### Verification on 25 December 2026
+
+- All 55 Jest tests passed across three suites, including six guest integration tests.
+- Frontend ESLint and the production build passed. Vite reported a JavaScript chunk above 500 kB.
+- A temporary headless Chrome check used a local build and real API with rolled-back test edits.
+  At 504 px (Manager) and 1,348 px (Receptionist), role controls, page width, details,
+  search and cancelled history passed. The Receptionist check also exercised blank
+  submission, creation, edit prefill, phone update and success dialogs.
+- The remaining manual UI cases above, including smaller phones, tablet widths,
+  sidebar changes, network retry and Rooms pagination, were not verified by that check.

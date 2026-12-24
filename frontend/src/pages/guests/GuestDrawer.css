@@ -1,0 +1,203 @@
+/* The Topbar occupies its own flex row. Only the Guests list and drawer scroll. */
+div:has(> #main-content > .guests-content) {
+    height: 100dvh;
+}
+
+#main-content:has(> .guests-content) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+}
+
+.guests-content {
+    position: relative;
+    isolation: isolate;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* Keep positioned table controls together below the profile overlay. */
+.guests-list {
+    position: relative;
+    z-index: 0;
+    height: 100%;
+    min-width: 0;
+    overflow-y: auto;
+}
+
+.guest-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    container: guest-area / size;
+    overflow: hidden;
+    background: rgb(15 23 42 / 30%);
+}
+
+.guest-drawer {
+    --gutter: 1rem;
+    --avatar-size: 2.75rem;
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-left: 1px solid var(--border);
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: -4px 0 16px rgb(15 23 42 / 8%);
+}
+
+.guest-drawer-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.guest-drawer-panel > * {
+    flex-shrink: 0;
+    min-width: 0;
+    padding-inline: var(--gutter);
+}
+
+.guest-drawer-panel > [role="tabpanel"] {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.guest-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.guest-avatar,
+.guest-information-icon {
+    display: grid;
+    place-items: center;
+    background: var(--color-purple-50, #faf5ff);
+    color: var(--color-purple-600, #9333ea);
+}
+
+.guest-avatar {
+    flex: none;
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    border-radius: 50%;
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+
+.guest-information-row {
+    display: grid;
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    padding-block: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.guest-information-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+}
+
+@media (min-width: 48rem) {
+    .guest-drawer {
+        --gutter: 1.25rem;
+        --avatar-size: 3rem;
+        width: min(70%, 40rem);
+    }
+}
+
+@media (min-width: 64rem) {
+    .guest-drawer {
+        --gutter: 1.5rem;
+        --avatar-size: 3.5rem;
+        --drawer-width: 50%;
+        width: clamp(420px, var(--drawer-width), 40rem);
+    }
+}
+
+@media (min-width: 80rem) {
+    .guest-drawer {
+        --drawer-width: 40%;
+    }
+}
+
+@media (min-width: 96rem) {
+    .guest-drawer {
+        --drawer-width: 35%;
+    }
+}
+
+.guest-booking {
+    container: booking / inline-size;
+    overflow-wrap: anywhere;
+}
+
+.guest-booking-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+}
+
+@container booking (width < 16rem) {
+    .guest-booking-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Short screens share one scroll area between the summary, tabs and content. */
+@container guest-area (height < 29rem) {
+    .guest-drawer-panel {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .guest-drawer-panel > [role="tabpanel"] {
+        flex: none;
+        overflow: visible;
+    }
+
+    .guest-drawer-panel > header,
+    .guest-drawer-panel > footer {
+        position: sticky;
+        z-index: 1;
+        background: var(--card);
+    }
+
+    .guest-drawer-panel > header {
+        top: 0;
+    }
+
+    .guest-drawer-panel > footer {
+        bottom: 0;
+    }
+
+    .guest-drawer-panel > header,
+    .guest-drawer-panel > footer,
+    .guest-drawer-panel > .guest-summary {
+        padding-block: 0.5rem;
+    }
+}
+
+@container guest-area (height < 14rem) {
+    .guest-drawer-panel > header,
+    .guest-drawer-panel > footer {
+        position: static;
+    }
+}

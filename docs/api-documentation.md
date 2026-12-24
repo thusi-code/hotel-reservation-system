@@ -2,7 +2,7 @@
 
 ## 1. API Overview
 
-The Express application registers **11 endpoints**. This reference describes the source code. Examples use fictional values and illustrate response shapes. They are not captured responses.
+The Express application registers **16 endpoints**. This reference describes the source code. Examples use fictional values and illustrate response shapes. They are not captured responses.
 
 | Module | Registered operations | Count |
 |---|---|---:|
@@ -11,6 +11,7 @@ The Express application registers **11 endpoints**. This reference describes the
 | Room types | List, create, update | 3 |
 | Rooms | List, create, update | 3 |
 | Availability | Search by stay dates and optional room type | 1 |
+| Guests | List, search within list, details, create, update and booking history | 5 |
 
 ### Health check — GET `/api/health`
 
@@ -27,11 +28,11 @@ Public. No parameters or body. Returns **200** when the handler responds. The se
 
 Compared with the [requirements](requirements.md), [permission matrix](permission-matrix.md) and [database design](database-design.md):
 
-- **Implemented:** Staff sessions (FR-01), room and type administration (FR-02) and availability search (FR-04). The registered room operations match the role matrix. There are no room or type deletion routes.
-- **Missing from the API:** Guest registration, updates, details and history (FR-03), booking preview and confirmation (FR-05), check-in, check-out and cancellation (FR-06), reservation lists, filters and calendar (FR-07), booked room counts (FR-08) and reservation event history (FR-09).
+- **Implemented:** Staff sessions (FR-01), room and type administration (FR-02), guests (FR-03) and availability search (FR-04). The registered room operations match the role matrix. There are no room or type deletion routes.
+- **Missing from the API:** Booking preview and confirmation (FR-05), check-in, check-out and cancellation (FR-06), reservation lists, filters and calendar (FR-07), booked room counts (FR-08) and reservation event history (FR-09).
 - **Limits of coverage:** The schema defines reservation constraints and generated totals. No registered booking workflow performs the confirmation-time availability check, rate snapshot, atomic booking and event creation, or lifecycle transitions. Concurrent confirmation behavior cannot be verified from the room routes. The health check is public despite the general endpoint protection language in NFR-01.
 
-Source references include [route registration](../backend/src/app.js), [auth routes](../backend/src/routes/auth.js), [room routes](../backend/src/routes/rooms.js), [auth middleware](../backend/src/middleware/auth.js), [session service](../backend/src/services/auth.js), [room service](../backend/src/services/rooms.js) and the [schema migration](../database/migrations/001_initial_schema.sql).
+Source references include [route registration](../backend/src/app.js), [auth routes](../backend/src/routes/auth.js), [guest routes](../backend/src/routes/guests.js), [guest service](../backend/src/services/guests.js), [room routes](../backend/src/routes/rooms.js), [auth middleware](../backend/src/middleware/auth.js), [session service](../backend/src/services/auth.js), [room service](../backend/src/services/rooms.js) and the [schema migration](../database/migrations/001_initial_schema.sql).
 
 ## 2. Base URL
 
@@ -46,11 +47,12 @@ Axios sends credentials and uses a 10-second timeout. The [authentication servic
 | Public | No session required |
 | Staff | Valid session for `manager` or `receptionist` |
 | Manager | Valid session with current database role `manager` |
+| Receptionist | Valid session with current database role `receptionist` |
 
 - Login sets an `access_token` cookie containing a signed JWT. Its lifetime is one hour. The cookie uses `HttpOnly`, `SameSite=Strict`, `Path=/api` and `Secure` in production. The response body does not contain the token.
 - Protected requests verify the token, expiry and revocation status, then reload the staff account. The current database role determines permissions. A missing account or invalid staff role fails authentication.
-- Credentialed CORS allows the configured frontend origin. **Every POST and PATCH requires an `Origin` header exactly matching `FRONTEND_ORIGIN`**, including login and logout. Missing or mismatched origins produce 403 when checked. Login and logout check origin first. Room writes check authentication and role first, then origin.
-- Authentication and room endpoints set `Cache-Control: no-store`. The frontend clears its user state after a 401 outside login.
+- Credentialed CORS allows the configured frontend origin. **Every POST and PATCH requires an `Origin` header exactly matching `FRONTEND_ORIGIN`**, including login and logout. Missing or mismatched origins produce 403 when checked. Login and logout check origin first. Room and guest writes check authentication and role first, then origin.
+- Authentication, room and guest endpoints set `Cache-Control: no-store`. The frontend clears its user state after a 401 outside login.
 
 ## 4. Common Request and Response Format
 
@@ -77,11 +79,11 @@ Handled errors use this envelope. Login field errors also include `errors`.
 | Code | Meaning |
 |---|---|
 | 200 | Successful read, update, login or logout |
-| 201 | Room or room type created |
-| 400 | Invalid input, JSON parsing failure, unsupported room query or invalid room type reference |
+| 201 | Room, room type or guest created |
+| 400 | Invalid input, JSON parsing failure, unsupported query or invalid room type reference |
 | 401 | `Authentication required` on protected routes, or invalid login credentials |
 | 403 | `Forbidden` for insufficient role or failed origin check |
-| 404 | Valid PATCH ID with no matching room or room type |
+| 404 | Missing guest, room or room type for a valid ID |
 | 409 | Duplicate room number or room type name |
 | 429 | Login attempt limit exceeded |
 | 500 | Unexpected failure handled as `Internal server error` |
@@ -469,3 +471,172 @@ Dates are validated using UTC calendar values before the availability query. The
   "message": "Departure must be after arrival."
 }
 ```
+
+## 10. Guests API
+
+All five operations require the staff session cookie. POST and PATCH also require the trusted Origin and JSON content type described in sections 3–4. Authorization uses the current staff role from PostgreSQL. There is no guest deletion operation.
+
+| Method and path | Access | Success |
+|---|---|---|
+| GET `/api/guests` | Staff | 200 |
+| GET `/api/guests/:id` | Staff | 200 |
+| POST `/api/guests` | Receptionist | 201 |
+| PATCH `/api/guests/:id` | Receptionist | 200 |
+| GET `/api/guests/:id/reservations` | Staff | 200 |
+
+Use decimal path IDs from 1 through 2147483647 without signs or leading zeros. Only the list accepts query parameters. All examples are fictional and independent.
+
+### List and search
+
+`GET /api/guests?search=demo`
+
+Optional `search` is a single trimmed string of up to 255 characters. Empty or absent returns all guests. Matching uses literal substrings of full name or email (case-insensitive) or the stored phone text. Results are newest registration first, then highest ID. The UI paginates this array in groups of five. No matches returns an empty array.
+
+```json
+{
+  "success": true,
+  "data": {
+    "guests": [
+      {
+        "id": 9,
+        "full_name": "Demo Guest",
+        "phone": "+1 202 555 0100",
+        "email": null,
+        "created_at": "2026-12-02T09:00:00.000Z"
+      }
+    ]
+  }
+}
+```
+
+### Guest details
+
+`GET /api/guests/9`
+
+```json
+{
+  "success": true,
+  "data": {
+    "guest": {
+      "id": 9,
+      "full_name": "Demo Guest",
+      "phone": "+1 202 555 0100",
+      "email": null,
+      "created_at": "2026-12-02T09:00:00.000Z"
+    }
+  }
+}
+```
+
+### Writable fields
+
+Send a nonempty object containing only these keys. Strings are trimmed and reject NUL. Shared phone numbers and emails are allowed. PostgreSQL generates the ID and registration time.
+
+| Field | POST | Validation |
+|---|---|---|
+| `full_name` | Required | Nonblank Unicode text, up to 100 characters |
+| `phone` | Required | Up to 20 characters with at least one digit, optional leading plus, spaces, parentheses, dots and hyphens |
+| `email` | Optional | Up to 255 characters with a local part, one @ and a dotted domain, without whitespace. Null or blank clears it. Omitted on creation defaults to null. |
+
+### Register
+
+`POST /api/guests`
+
+```json
+{
+  "full_name": "Demo Guest",
+  "phone": "+1 202 555 0100"
+}
+```
+
+**201**
+
+```json
+{
+  "success": true,
+  "message": "Guest registered successfully.",
+  "data": {
+    "guest": {
+      "id": 9,
+      "full_name": "Demo Guest",
+      "phone": "+1 202 555 0100",
+      "email": null,
+      "created_at": "2026-12-02T09:00:00.000Z"
+    }
+  }
+}
+```
+
+### Update
+
+`PATCH /api/guests/9`
+
+Supply any nonempty subset of writable fields. Omitted fields retain their values. Changes affect only the guest row.
+
+```json
+{
+  "email": "demo@example.invalid"
+}
+```
+
+**200**
+
+```json
+{
+  "success": true,
+  "message": "Guest updated successfully.",
+  "data": {
+    "guest": {
+      "id": 9,
+      "full_name": "Demo Guest",
+      "phone": "+1 202 555 0100",
+      "email": "demo@example.invalid",
+      "created_at": "2026-12-02T09:00:00.000Z"
+    }
+  }
+}
+```
+
+### Booking history
+
+`GET /api/guests/9/reservations`
+
+Returns guest details and all stays, including inactive rooms and cancellations. Sort order is descending arrival date then descending reservation ID. Status is one of `confirmed`, `checked_in`, `checked_out` or `cancelled`. Room numbers and type names come from the current room records. Dates are calendar dates. Nights, rate snapshot and total are stored reservation values. Decimal amounts are JSON strings. Existing guests without bookings receive **200** with `reservations: []`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "guest": {
+      "id": 9,
+      "full_name": "Demo Guest",
+      "phone": "+1 202 555 0100",
+      "email": null,
+      "created_at": "2026-12-02T09:00:00.000Z"
+    },
+    "reservations": [
+      {
+        "booking_reference": "EXAMPLE-9",
+        "room_number": "104",
+        "room_type_name": "Deluxe",
+        "arrival_date": "2027-01-10",
+        "departure_date": "2027-01-12",
+        "total_nights": 2,
+        "nightly_rate_snapshot": "110.00",
+        "total_amount": "220.00",
+        "status": "cancelled"
+      }
+    ]
+  }
+}
+```
+
+### Guest errors
+
+| HTTP | Example response | Cause |
+|---|---|---|
+| 400 | `{"success":false,"message":"Invalid guest ID."}` | Invalid ID. Invalid fields, JSON or query parameters also return 400 with a validation message. |
+| 401 | `{"success":false,"message":"Authentication required"}` | Missing or expired session |
+| 403 | `{"success":false,"message":"Forbidden"}` | Manager write or untrusted write origin |
+| 404 | `{"success":false,"message":"Guest not found."}` | Valid missing ID on details, history or update |
+| 500 | `{"success":false,"message":"Internal server error"}` | Unexpected server failure |
