@@ -177,8 +177,8 @@ const Button = ({
         ? "opacity-50 cursor-not-allowed pointer-events-none"
         : "cursor-pointer";
 
-    // FULL WIDTH (responsive)
-    const widthStyles = fullWidth ? "w-full sm:w-auto" : "";
+    // FULL WIDTH
+    const widthStyles = fullWidth ? "w-full" : "w-auto";
 
     // BUTTON TEXT (children priority over text)
     const buttonText = children || text;
