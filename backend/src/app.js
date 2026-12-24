@@ -1,21 +1,53 @@
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 
-const app = express();
+const authConfig = require("./config/auth");
+const { authService } = require("./services/auth");
+const authRoutes = require("./routes/auth");
+const { fail } = require("./middleware/auth");
 
-// Middleware
-app.use(cors({
-  origin: "http://localhost:5173"
-}));
+function createApp(db) {
+  const app = express();
+  const config = authConfig(process.env);
 
-app.use(express.json());
+  app.locals.authConfig = config;
+  app.locals.auth = authService(db, config.secret);
 
-// Health check route
-app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Hotel Reservation API is running"
+  app.use(helmet());
+
+  app.use("/api/auth", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
   });
-});
 
-module.exports = app;
+  app.use(
+    cors({
+      origin: [config.origin],
+      credentials: true
+    })
+  );
+
+  app.use("/api/auth", authRoutes());
+
+  app.get("/api/health", (req, res) => {
+    res.json({
+      success: true,
+      message: "Hotel Reservation API is running"
+    });
+  });
+
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return res.end();
+
+    if (error.type && error.status >= 400 && error.status < 500) {
+      return fail(res, 400, "Validation failed");
+    }
+
+    return fail(res, 500, "Internal server error");
+  });
+
+  return app;
+}
+
+module.exports = createApp;

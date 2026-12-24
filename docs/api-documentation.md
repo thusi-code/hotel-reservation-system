@@ -4,7 +4,7 @@
 
 This document defines the REST API contract for the staff-side hotel reservation system. This version covers authentication only. Additional modules will be documented as development progresses.
 
-**Status:** Proposed design; implementation and testing pending.
+**Status:** Implemented. All 15 [basic API tests](testing.md) passed. Advanced security checks remain pending.
 
 **Related documents:** [Requirements](requirements.md) (FR-01, NFR-01, DR-03), [Role Permissions](permission-matrix.md), and [Database Design](database-design.md).
 
@@ -47,7 +47,9 @@ The credentials above are illustrative, not actual seed credentials.
 | Field | Type | Required | Validation |
 |---|---|---|---|
 | username | String | Yes | Trim surrounding whitespace; non-blank; maximum 50 characters; case-sensitive lookup |
-| password | String | Yes | Non-empty; preserve whitespace exactly |
+| password | String | Yes | Non-empty, maximum 72 UTF-8 bytes to prevent bcrypt truncation; preserve whitespace exactly |
+
+Login accepts JSON up to 8 KiB. An overlong username or a username containing NUL returns `Invalid username`. An oversized password returns `Password exceeds 72 bytes`. Missing, empty or non-string fields use the required messages below. Malformed or oversized JSON returns 400 with `Validation failed`.
 
 **Processing rules**
 
@@ -185,9 +187,9 @@ Verify the token, revoke its unique token ID until expiration, and clear the aut
 
 ## 4. Authentication and security rules
 
-| Setting | Proposed design |
+| Setting | Implementation |
 |---|---|
-| Password hashing | bcrypt |
+| Password hashing | bcrypt, cost 12 for new hashes |
 | JWT signing algorithm | HS256, explicitly restricted during verification |
 | JWT claims | `sub` (user ID), `role`, `jti`, `iat`, `exp` |
 | Token lifetime | 1 hour |
@@ -199,7 +201,7 @@ Verify the token, revoke its unique token ID until expiration, and clear the aut
 - Use the existing `users` table; do not expose password hashes or credentials in responses or logs.
 - Create fictional staff accounts through a seed script; no public registration endpoint is required.
 - Keep database credentials and JWT signing secrets outside version control.
-- Rate-limit login attempts; return HTTP 429 when the configured threshold is exceeded.
+- Allow 10 failed login attempts per IP per 15-minute window in memory. Successful requests are discounted after completion. Excess requests return 429.
 - Restrict credentialed CORS to the configured frontend origin. Validate the Origin header against trusted origins on state-changing browser requests, including login and logout; reject missing or untrusted origins for these endpoints.
 - Authenticate protected requests on the server and enforce default-deny authorization using the current database role and the permission matrix. Return 401 for unauthenticated requests and 403 for insufficient permissions.
 - Use generic error messages for unexpected server failures; do not expose stack traces or database details.
@@ -236,7 +238,7 @@ Verify the token, revoke its unique token ID until expiration, and clear the aut
 - Call AUTH-03 on logout; clear local user state after success or an unauthenticated response. Handle network/server failures without claiming server-side logout succeeded.
 - Display field errors and general authentication errors, and prevent duplicate submissions while loading.
 
-The exact frontend dashboard paths and login rate-limit configuration will be confirmed during implementation.
+Frontend dashboard paths remain outside this module.
 
 ## 6. Verification checklist
 
@@ -254,4 +256,4 @@ The exact frontend dashboard paths and login rate-limit configuration will be co
 | Untrusted origin on login or logout | 403 |
 | Page refresh with valid session | Authentication restored |
 
-All scenarios are planned checks, not recorded test results. Update this document to match the verified implementation before submission.
+See [test evidence](testing.md) for the executed subset. Browser integration and advanced security tests remain deferred.

@@ -1,7 +1,8 @@
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 
-const app = require("./app");
+const createApp = require("./app");
 const pool = require("./config/db");
+const app = createApp(pool);
 
 const PORT = process.env.PORT || 5000;
 
@@ -15,8 +16,8 @@ async function startServer() {
       console.log(`Server running on http://localhost:${PORT}`);
     });
 
-  } catch (error) {
-    console.error("Database connection failed:", error.message);
+  } catch {
+    console.error("Server startup failed");
     await pool.end();
     process.exit(1);
   }

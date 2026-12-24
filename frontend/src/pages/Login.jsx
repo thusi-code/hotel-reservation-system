@@ -13,6 +13,9 @@ import Button from "@/components/ui/Button";
 import CardHeader from "@/components/ui/CardHeader";
 import FormInput from "@/components/ui/FormInput";
 import ModernCard from "@/components/ui/ModernCard";
+import useAuth from "@/hooks/useAuth";
+import { requestMessage } from "@/services/api";
+import { showError, showSuccess, showWarning } from "@/lib/alerts";
 
 function Login() {
     const [formData, setFormData] = useState({
@@ -22,7 +25,7 @@ function Login() {
 
     const [touched, setTouched] = useState({});
     const [errors, setErrors] = useState({});
-    const [isLoading, setIsLoading] = useState(false);
+    const { login, isLoggingIn: isLoading } = useAuth();
 
     // Field validation
     const validateField = (name, value) => {
@@ -31,7 +34,7 @@ function Login() {
                 if (!value.trim()) {
                     return "Username is required";
                 }
-                if (value.trim().length > 50) {
+                if (Array.from(value.trim()).length > 50) {
                     return "Username cannot exceed 50 characters";
                 }
                 return "";
@@ -88,9 +91,9 @@ function Login() {
         }));
     };
 
-    // Frontend-only form submission
     const handleLogin = async (e) => {
         e.preventDefault();
+        if (isLoading) return;
 
         setTouched({
             username: true,
@@ -99,11 +102,22 @@ function Login() {
 
         if (!validateForm()) return;
 
-        setIsLoading(true);
         try {
-            // await loginApi(formData);
-        } finally {
-            setIsLoading(false);
+            const staff = await login(formData);
+            if (staff) showSuccess(`Welcome, ${staff.full_name}!`);
+        } catch (error) {
+            const status = error.response?.status;
+            const fields = error.response?.data?.errors;
+            if (status === 400 && (fields?.username || fields?.password)) {
+                setErrors({ username: fields.username, password: fields.password });
+            } else if (status === 429) {
+                showWarning(requestMessage(error));
+            } else {
+                const message = status === 401 ? "Invalid username or password."
+                    : status >= 500 ? "Something went wrong. Please try again."
+                    : requestMessage(error);
+                showError({ title: "Login failed", message });
+            }
         }
     };
 
@@ -233,6 +247,7 @@ function Login() {
                                     placeholder="Enter your username"
                                     required
                                     autoComplete="username"
+                                    disabled={isLoading}
                                     value={formData.username}
                                     onChange={handleChange}
                                     onBlur={() => handleBlur("username")}
@@ -246,6 +261,7 @@ function Login() {
                                     placeholder="Enter your password"
                                     required
                                     autoComplete="current-password"
+                                    disabled={isLoading}
                                     value={formData.password}
                                     onChange={handleChange}
                                     onBlur={() => handleBlur("password")}

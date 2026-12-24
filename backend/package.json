@@ -5,6 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "jest --runInBand",
+    "test:auth": "jest --runInBand tests/auth.test.js",
+    "seed:staff": "node scripts/database.js staff",
     "test:db": "jest --runInBand tests/database.test.js",
     "db:migrate": "node scripts/database.js migrate",
     "db:verify": "node scripts/database.js verify",
@@ -19,6 +21,7 @@
   "dependencies": {
     "@sendgrid/mail": "^8.1.6",
     "bcrypt": "^6.0.0",
+    "cookie": "^0.7.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",

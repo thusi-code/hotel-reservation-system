@@ -1,0 +1,155 @@
+require("dotenv").config({ quiet: true });
+const { randomUUID, randomBytes } = require("node:crypto");
+const request = require("supertest");
+const jwt = require("jsonwebtoken");
+
+const origin = "https://staff.example.test";
+const password = " " + randomUUID() + " ";
+Object.assign(process.env, {
+  DB_NAME: "hotel_reservation_test", NODE_ENV: "test",
+  FRONTEND_ORIGIN: origin, JWT_SECRET: randomBytes(32).toString("hex")
+});
+const pool = require("../src/config/db");
+const { migrate } = require("../scripts/database");
+const { hashPassword } = require("../src/services/password");
+const { authenticate, authorize } = require("../src/middleware/auth");
+const createApp = require("../src/app");
+
+let db, api, manager, receptionist;
+beforeAll(async () => {
+  db = await pool.connect();
+  const check = await db.query("SELECT current_database() AS name");
+  expect(check.rows[0].name).toBe("hotel_reservation_test");
+  await migrate(db);
+  await db.query("BEGIN");
+  const hash = await hashPassword(password);
+  async function fixture(role) {
+    const result = await db.query(
+      `INSERT INTO users(full_name, username, role, password_hash) VALUES ($1,$2,$3,$4)
+       RETURNING id, full_name, username, role`,
+      ["Test " + role, randomUUID(), role, hash]
+    );
+    return result.rows[0];
+  }
+  manager = await fixture("manager");
+  receptionist = await fixture("receptionist");
+  const app = createApp(db);
+  app.get("/api/test/manager", authenticate, authorize("manager"), (req, res) => res.sendStatus(204));
+  api = request(app);
+}, 30000);
+
+afterAll(async () => {
+  try {
+    if (db?.getTransactionStatus() === "T" || db?.getTransactionStatus() === "E") {
+      await db.query("ROLLBACK");
+    }
+  } finally {
+    db?.release();
+    await pool.end();
+  }
+});
+
+const post = path => api.post("/api/auth/" + path).set("Origin", origin);
+const login = body => post("login").send(body);
+const signIn = user => login({ username: " " + user.username + " ", password }).expect(200);
+const cookie = response => response.headers["set-cookie"][0].split(";")[0];
+const me = value => api.get("/api/auth/me").set("Cookie", value);
+const logout = value => post("logout").set("Cookie", value);
+const invalid = { success: false, message: "Invalid username or password" };
+const required = { success: false, message: "Authentication required" };
+const success = user => ({ success: true, message: "Login successful", data: { user } });
+
+test("AUTH-T01 Manager login", async () => {
+  expect((await signIn(manager)).body).toEqual(success(manager));
+});
+
+test("AUTH-T02 Receptionist login", async () => {
+  expect((await signIn(receptionist)).body).toEqual(success(receptionist));
+});
+
+test("AUTH-T03 Incorrect password", async () => {
+  await login({ username: manager.username, password: password.trim() }).expect(401, invalid);
+});
+
+test("AUTH-T04 Unknown username", async () => {
+  await login({ username: randomUUID(), password }).expect(401, invalid);
+});
+
+test("AUTH-T05 Missing username", async () => {
+  await login({ password }).expect(400, {
+    success: false, message: "Validation failed", errors: { username: "Username is required" }
+  });
+});
+
+test("AUTH-T06 Missing password", async () => {
+  await login({ username: manager.username }).expect(400, {
+    success: false, message: "Validation failed", errors: { password: "Password is required" }
+  });
+});
+
+test("AUTH-T07 Current user", async () => {
+  await me(cookie(await signIn(manager))).expect(200, { success: true, data: { user: manager } });
+});
+
+test("AUTH-T08 Missing token", async () => {
+  await api.get("/api/auth/me").expect(401, required);
+});
+
+test("AUTH-T09 Invalid JWT", async () => {
+  await me("access_token=invalid").expect(401, required);
+});
+
+test("AUTH-T10 Expired JWT", async () => {
+  const token = jwt.sign({
+    sub: String(manager.id), role: manager.role, jti: randomUUID(),
+    iat: Math.floor(Date.now() / 1000) - 3601
+  }, process.env.JWT_SECRET, { algorithm: "HS256", expiresIn: 3600 });
+  await me("access_token=" + token).expect(401, required);
+});
+
+test("AUTH-T11 Receptionist denied manager access", async () => {
+  await api.get("/api/test/manager").set("Cookie", cookie(await signIn(receptionist)))
+    .expect(403, { success: false, message: "Forbidden" });
+});
+
+test("AUTH-T12 Logout clears cookie", async () => {
+  const result = await logout(cookie(await signIn(manager)))
+    .expect(200, { success: true, message: "Logout successful" });
+  const cleared = result.headers["set-cookie"][0];
+  expect(cleared.startsWith("access_token=;")).toBe(true);
+  expect(cleared.includes("Path=/api") && cleared.includes("Expires=Thu, 01 Jan 1970")).toBe(true);
+});
+
+test("AUTH-T13 Revoked token rejected", async () => {
+  const value = cookie(await signIn(manager));
+  await logout(value).expect(200);
+  await me(value).expect(401, required);
+});
+
+test("AUTH-T14 Cookie security", async () => {
+  for (const mode of ["test", "production"]) {
+    let isolated;
+    try {
+      process.env.NODE_ENV = mode;
+      isolated = request(createApp(db));
+    } finally {
+      process.env.NODE_ENV = "test";
+    }
+    const response = await isolated.post("/api/auth/login").set("Origin", origin)
+      .send({ username: manager.username, password }).expect(200);
+    const [pair, ...attributes] = response.headers["set-cookie"][0].split("; ");
+    expect(pair.startsWith("access_token=")).toBe(true);
+    expect(attributes).toEqual(expect.arrayContaining(["HttpOnly", "SameSite=Strict", "Path=/api", "Max-Age=3600"]));
+    expect(attributes.includes("Secure")).toBe(mode === "production");
+  }
+});
+
+test("AUTH-T15 Only safe fields in response bodies", async () => {
+  const result = await signIn(manager);
+  const value = cookie(result);
+  const current = await me(value).expect(200);
+  const ended = await logout(value).expect(200);
+  expect(result.body).toEqual(success(manager));
+  expect(current.body).toEqual({ success: true, data: { user: manager } });
+  expect(ended.body).toEqual({ success: true, message: "Logout successful" });
+});
