@@ -47,13 +47,14 @@ function roomService(db) {
     return rows;
   }
 
-  async function availableRooms({ arrival, departure, room_type_id }) {
+  async function availableRooms({ arrival, departure, room_type_id }, roomId) {
     const { rows } = await db.query(
       `SELECT ${roomFields}
        FROM rooms r
        JOIN room_types t ON t.id = r.room_type_id
        WHERE r.is_active
          AND ($3::integer IS NULL OR r.room_type_id = $3)
+         AND ($4::integer IS NULL OR r.id = $4)
          AND NOT EXISTS (
            SELECT 1 FROM reservations b
            WHERE b.room_id = r.id
@@ -62,7 +63,7 @@ function roomService(db) {
              AND b.departure_date > $1::date
          )
        ORDER BY r.room_number`,
-      [arrival, departure, room_type_id]
+      [arrival, departure, room_type_id, roomId]
     );
 
     return rows;

@@ -1,14 +1,19 @@
 import api, { requestMessage } from "./api";
 
+export async function getRoomTypes(_, signal) {
+    const { data } = await api.get("/room-types", { signal });
+    return data.data.roomTypes;
+}
+
 export async function getInventory(signal) {
     const [rooms, types] = await Promise.all([
         api.get("/rooms", { signal }),
-        api.get("/room-types", { signal })
+        getRoomTypes(null, signal)
     ]);
 
     return {
         rooms: rooms.data.data.rooms,
-        types: types.data.data.roomTypes
+        types
     };
 }
 

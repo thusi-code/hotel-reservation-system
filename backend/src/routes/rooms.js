@@ -11,25 +11,7 @@ const { roomService } = require("../services/rooms");
 const roomFields = ["room_number", "room_type_id", "capacity", "nightly_rate", "is_active"];
 const typeFields = ["name", "description"];
 
-function validInteger(value) {
-  return Number.isInteger(value) && value > 0 && value <= 2147483647;
-}
-
-function validId(value) {
-  return typeof value === "string" && /^[1-9]\d{0,9}$/.test(value) && validInteger(Number(value));
-}
-
-function validText(value) {
-  return typeof value === "string" && !value.includes("\0");
-}
-
-function validDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  if (value.startsWith("0000")) return false;
-
-  const date = new Date(value + "T00:00:00Z");
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
+const { validInteger, validId, validText, stayError } = require("../validation");
 
 function validateBody(body, editing, isType) {
   if (!body || typeof body !== "object" || Array.isArray(body) || !Object.keys(body).length) {
@@ -98,11 +80,7 @@ function validateQuery(query, availability) {
   }
 
   if (availability) {
-    if (!validDate(query.arrival) || !validDate(query.departure)) {
-      return "Enter valid arrival and departure dates in YYYY-MM-DD format.";
-    }
-    if (query.departure <= query.arrival) return "Departure must be after arrival.";
-    return;
+    return stayError(query.arrival, query.departure);
   }
 
   if (query.search !== undefined && !validText(query.search)) return "Invalid room search.";

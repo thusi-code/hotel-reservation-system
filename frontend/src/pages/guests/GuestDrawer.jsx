@@ -2,9 +2,14 @@ import { useId } from "react";
 import {
     BedDouble,
     CalendarDays,
+    Clock,
+    Flag,
+    Hash,
     History,
+    IdCard,
     Loader2,
     Mail,
+    MapPin,
     Phone,
     User
 } from "lucide-react";
@@ -14,6 +19,7 @@ import { getGuest, getGuestHistory } from "@/services/guests.service";
 import GuestDialog from "./GuestDialog";
 import GuestError from "./GuestError";
 import { formatDate } from "./format";
+import { identityLabels } from "./guestOptions";
 import useGuestData from "./useGuestData";
 
 const amounts = new Intl.NumberFormat("en-LK", {
@@ -23,6 +29,12 @@ const amounts = new Intl.NumberFormat("en-LK", {
 
 const rates = new Intl.NumberFormat("en-LK", { maximumFractionDigits: 2 });
 const registeredDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+
+const updatedTime = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC"
+});
 
 const statuses = {
     confirmed: ["Confirmed", "bg-blue-50 text-blue-700"],
@@ -134,11 +146,19 @@ function InformationRow({ icon: Icon, label, children }) {
     );
 }
 
-function PersonalInformation({ guest }) {
+function InformationSection({ title, children }) {
     return (
         <section>
-            <h3 className="mb-2 font-semibold">Personal Information</h3>
-            <div className="divide-y">
+            <h3 className="mb-2 font-semibold">{title}</h3>
+            <div className="divide-y">{children}</div>
+        </section>
+    );
+}
+
+function GuestOverview({ guest }) {
+    return (
+        <div className="space-y-5">
+            <InformationSection title="Personal Information">
                 <InformationRow label="Full Name" icon={User}>
                     {guest.full_name}
                 </InformationRow>
@@ -148,11 +168,30 @@ function PersonalInformation({ guest }) {
                 <InformationRow label="Email Address" icon={Mail}>
                     {guest.email || "Not provided"}
                 </InformationRow>
+            </InformationSection>
+            <InformationSection title="Identity Information">
+                <InformationRow label="Identity Type" icon={IdCard}>
+                    {identityLabels[guest.identity_type]}
+                </InformationRow>
+                <InformationRow label="Identity Number" icon={Hash}>
+                    {guest.identity_number}
+                </InformationRow>
+                <InformationRow label="Nationality" icon={Flag}>
+                    {guest.nationality || "Not provided"}
+                </InformationRow>
+                <InformationRow label="Address" icon={MapPin}>
+                    <span className="whitespace-pre-wrap">{guest.address || "Not provided"}</span>
+                </InformationRow>
+            </InformationSection>
+            <InformationSection title="Record Information">
                 <InformationRow label="Registered Date" icon={CalendarDays}>
                     {registeredDate.format(new Date(guest.created_at))}
                 </InformationRow>
-            </div>
-        </section>
+                <InformationRow label="Last Updated" icon={Clock}>
+                    {updatedTime.format(new Date(guest.updated_at))} UTC
+                </InformationRow>
+            </InformationSection>
+        </div>
     );
 }
 
@@ -261,7 +300,7 @@ export default function GuestDrawer({ guest, mode, onModeChange, onClose, trigge
                 {error && <GuestError message={error} retry={refresh} />}
                 {data && (history
                     ? <Reservations bookings={data.reservations} />
-                    : <PersonalInformation guest={data.guest} />
+                    : <GuestOverview guest={data.guest} />
                 )}
             </div>
             <footer className="flex shrink-0 justify-end border-t py-3">

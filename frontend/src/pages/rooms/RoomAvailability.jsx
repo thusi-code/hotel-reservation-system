@@ -6,6 +6,7 @@ import CardHeader from "@/components/ui/CardHeader";
 import FormCombobox from "@/components/ui/FormCombobox";
 import FormInput from "@/components/ui/FormInput";
 import { getAvailability, roomError } from "@/services/rooms.service";
+import { stayDates, useHotelToday } from "../reservations/stayDates";
 import RoomTable from "./RoomTable";
 
 const emptyFilters = { arrival: "", departure: "", room_type_id: "" };
@@ -29,19 +30,14 @@ function ResultState({ icon: Icon, title, message, error = false, loading = fals
     );
 }
 
-function validDate(value) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
-
-    const date = new Date(value + "T00:00:00Z");
-    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 export default function RoomAvailability({ options }) {
     const [filters, setFilters] = useState(emptyFilters);
     const [results, setResults] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const request = useRef(null);
+    const today = useHotelToday();
+    const { nights, minDeparture } = stayDates(filters, today);
 
     useEffect(() => () => request.current?.abort(), []);
 
@@ -63,12 +59,9 @@ export default function RoomAvailability({ options }) {
         if (request.current) return;
 
         const { arrival, departure, room_type_id } = filters;
-        if (!validDate(arrival) || !validDate(departure)) {
-            setError("Enter valid arrival and departure dates.");
-            return;
-        }
-        if (departure <= arrival) {
-            setError("Departure must be after arrival.");
+        const { errors } = stayDates(filters);
+        if (errors.arrival || errors.departure) {
+            setError(errors.arrival || errors.departure);
             return;
         }
 
@@ -95,9 +88,7 @@ export default function RoomAvailability({ options }) {
     }
 
     const { arrival, departure } = filters;
-    const nights = validDate(arrival) && validDate(departure) && departure > arrival
-        ? (Date.parse(departure) - Date.parse(arrival)) / 86400000
-        : 0;
+
     const duration = nights === 1 ? "1 night" : `${nights} nights`;
     const range = results && [
         dateFormat.format(Date.parse(arrival)),
@@ -155,6 +146,7 @@ export default function RoomAvailability({ options }) {
                     <FormInput
                         label="Arrival Date"
                         name="arrival"
+                        min={today} max="9999-12-31"
                         type="date"
                         icon={CalendarDays}
                         value={filters.arrival}
@@ -166,6 +158,7 @@ export default function RoomAvailability({ options }) {
                     <FormInput
                         label="Departure Date"
                         name="departure"
+                        min={minDeparture} max="9999-12-31"
                         type="date"
                         icon={CalendarDays}
                         value={filters.departure}

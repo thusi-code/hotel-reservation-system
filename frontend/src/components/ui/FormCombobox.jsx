@@ -34,6 +34,7 @@ const FormCombobox = ({
     disabled = false,
     clearable = true,
     searchable = true,
+    onSearchChange,
     inlineOptions = false,
     helperText = '',
     className = '',
@@ -90,7 +91,7 @@ const FormCombobox = ({
 
     const filteredOptions = safeOptions.filter(option => {
 
-        if (!searchable) return true;
+        if (!searchable || onSearchChange) return true;
 
         return String(option.label ?? '')
             .toLowerCase()
@@ -111,6 +112,7 @@ const FormCombobox = ({
 
     const closeDropdown = () => {
         setOpen(false);
+        if (search) onSearchChange?.('');
         setSearch('');
         setActiveIndex(-1);
     };
@@ -196,9 +198,10 @@ const FormCombobox = ({
         const newSearch = event.target.value;
 
         setSearch(newSearch);
+        onSearchChange?.(newSearch);
         setOpen(true);
 
-        const firstMatch = safeOptions
+        const firstMatch = onSearchChange ? 0 : safeOptions
             .filter(option =>
                 String(option.label ?? '')
                     .toLowerCase()
@@ -224,6 +227,7 @@ const FormCombobox = ({
                 !containerRef.current.contains(event.target)
             ) {
                 setOpen(false);
+                onSearchChange?.('');
                 setSearch('');
                 setActiveIndex(-1);
             }
@@ -241,7 +245,7 @@ const FormCombobox = ({
             );
         };
 
-    }, [isOpen]);
+    }, [isOpen, onSearchChange]);
 
     // ========================================
     // DISABLED STATE HANDLING

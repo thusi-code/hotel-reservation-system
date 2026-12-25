@@ -3,42 +3,30 @@ const express = require("express");
 const { authenticate, authorize, trustedOrigin, fail } = require("../middleware/auth");
 const { guestService } = require("../services/guests");
 
-const fields = ["full_name", "phone", "email"];
+const optional = ["email", "nationality", "address"];
+const fields = ["full_name", "phone", "identity_type", "identity_number", ...optional];
 
-function validateBody(body, editing) {
+function validateBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) || !Object.keys(body).length) {
     return "Provide at least one field to save.";
   }
-  if (Object.keys(body).some(key => !fields.includes(key))) {
-    return "The request contains unsupported fields.";
-  }
 
-  for (const key of fields) {
-    if (editing && !Object.hasOwn(body, key)) continue;
-    if (key === "email" && body.email == null) {
-      body.email = null;
-      continue;
-    }
-
-    const value = body[key];
+  for (const [key, value] of Object.entries(body)) {
+    if (!fields.includes(key)) return "The request contains unsupported fields.";
+    if (optional.includes(key) && value === null) continue;
     if (typeof value !== "string" || value.includes("\0")) {
       return "Provide valid text for " + key + ".";
     }
-    body[key] = value.trim();
+
+    const trimmed = value.trim();
+    body[key] = optional.includes(key) && !trimmed ? null : trimmed;
   }
 
-  const { full_name, phone, email } = body;
-  if (full_name !== undefined && (!full_name || Array.from(full_name).length > 100)) {
-    return "Enter a full name of up to 100 characters.";
-  }
-  if (phone !== undefined && (phone.length > 20 || !/^\+?[\d ().-]*\d[\d ().-]*$/.test(phone))) {
-    return "Enter a phone number of up to 20 characters.";
-  }
-  if (email && (Array.from(email).length > 255 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email))) {
-    return "Enter a valid email address of up to 255 characters.";
-  }
-  if (email === "") body.email = null;
+  if (body.identity_type) body.identity_type = body.identity_type.toLowerCase();
+  if (body.identity_number) body.identity_number = body.identity_number.toUpperCase();
 }
+
+const { validateGuest: validate, bookingEligible } = require("../validation");
 
 function validateRequest(req, res, next) {
   const { id } = req.params;
@@ -75,30 +63,46 @@ module.exports = function guestRoutes(db) {
     res.json({ success: true, data: { guests } });
   });
 
-  async function loadGuest(req, res, next) {
+  router.get("/:id", read, async (req, res) => {
     const guest = await service.find(req.params.id);
     if (!guest) return fail(res, 404, "Guest not found.");
 
-    res.locals.guest = guest;
-    next();
-  }
-
-  router.get("/:id", read, loadGuest, (req, res) => {
-    res.json({ success: true, data: { guest: res.locals.guest } });
+    res.json({ success: true, data: { guest, bookingEligible: bookingEligible(guest) } });
   });
 
-  router.get("/:id/reservations", read, loadGuest, async (req, res) => {
+  router.get("/:id/reservations", read, async (req, res) => {
+    const guest = await service.find(req.params.id, { summary: true });
+    if (!guest) return fail(res, 404, "Guest not found.");
+
     const reservations = await service.history(req.params.id);
-    res.json({ success: true, data: { guest: res.locals.guest, reservations } });
+    res.json({ success: true, data: { guest, reservations } });
   });
 
   async function save(req, res) {
     const { id } = req.params;
-    const error = validateBody(req.body, Boolean(id));
+    const error = validateBody(req.body);
     if (error) return fail(res, 400, error);
 
-    const guest = await service.save(req.body, id);
-    if (!guest) return fail(res, 404, "Guest not found.");
+    const existing = id ? await service.find(id, { editing: true }) : null;
+    if (id && !existing) return fail(res, 404, "Guest not found.");
+
+    const record = { ...existing, ...req.body };
+    const errors = validate(record);
+    if (Object.keys(errors).length) {
+      return res.status(400).json({ success: false, message: "Validation failed", errors });
+    }
+
+    const matched = await service.hasMatch(record, id);
+    if (matched && req.get("X-Confirm-Duplicate-Identity") !== "true") {
+      return res.status(409).json({
+        success: false,
+        code: "POSSIBLE_DUPLICATE_IDENTITY",
+        message: "Another guest has matching document details. Review before saving."
+      });
+    }
+
+    const guest = await service.save(record, id);
+    if (!guest) return fail(res, 409, "Guest details changed. Reopen the guest and try again.");
 
     res.status(id ? 200 : 201).json({
       success: true,

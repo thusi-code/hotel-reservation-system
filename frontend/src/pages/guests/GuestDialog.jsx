@@ -13,7 +13,8 @@ export default function GuestDialog({
     dialogRef,
     drawer = false,
     subtitle,
-    returnFocus
+    returnFocus,
+    compact = false
 }) {
     const localRef = useRef(null);
     const dialog = dialogRef ?? localRef;
@@ -46,7 +47,7 @@ export default function GuestDialog({
         "place-items-center bg-transparent p-4 text-foreground open:grid backdrop:bg-slate-950/45";
     const panelClass = drawer
         ? "guest-drawer-panel"
-        : "flex w-full min-w-0 max-h-[calc(100dvh-2rem)] max-w-[468px] flex-col " +
+        : "flex w-full min-w-0 max-h-[calc(100dvh-2rem)] max-w-[640px] flex-col " +
           "overflow-hidden rounded-2xl bg-card shadow-xl";
 
     const content = (
@@ -67,13 +68,13 @@ export default function GuestDialog({
         >
             <div className={panelClass}>
                 <header className={`flex shrink-0 items-start justify-between gap-3 border-b
-                    ${drawer ? "guest-drawer-header py-4" : "p-5"}`}>
+                    ${drawer ? "guest-drawer-header py-4" : compact ? "items-center px-5 py-3" : "p-5"}`}>
                     <CardHeader
                         title={title}
                         subtitle={subtitle}
                         align="left"
                         gradient={false}
-                        className={drawer ? "min-w-0 space-y-1" : ""}
+                        className="min-w-0 space-y-1"
                         subtitleClassName="normal-case tracking-normal font-normal text-sm"
                         titleClassName="text-xl md:text-xl lg:text-xl font-semibold tracking-normal"
                     />

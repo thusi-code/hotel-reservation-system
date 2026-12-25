@@ -13,6 +13,7 @@ import GuestDrawer from "./GuestDrawer";
 import GuestEditor from "./GuestEditor";
 import GuestError from "./GuestError";
 import { formatDate } from "./format";
+import { identityLabels } from "./guestOptions";
 import useGuestData from "./useGuestData";
 import "./GuestDrawer.css";
 
@@ -25,6 +26,22 @@ const columns = [
         id: "email",
         cellClassName: "min-w-44 wrap-anywhere",
         render: guest => guest.email || "—"
+    },
+    {
+        header: "Identity Type",
+        id: "identity_type",
+        render: guest => identityLabels[guest.identity_type]
+    },
+    {
+        header: "Identity Number",
+        accessor: "identity_number",
+        cellClassName: "whitespace-nowrap tabular-nums"
+    },
+    {
+        header: "Nationality",
+        id: "nationality",
+        cellClassName: "min-w-36 wrap-anywhere",
+        render: guest => guest.nationality || "—"
     },
     {
         header: "Registered Date",
@@ -144,7 +161,7 @@ export default function Guests() {
                     <FilterBar
                         embedded
                         className="px-5 pb-5 [&_input]:h-10 [&_.grid]:@sm:grid-cols-[minmax(0,1fr)_auto]"
-                        searchPlaceholder="Search by name, phone or email"
+                        searchPlaceholder="Search by name, phone, email, identity number or nationality"
                         searchValue={search}
                         onSearchChange={setSearch}
                         onReset={() => setSearch("")}
