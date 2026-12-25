@@ -2,11 +2,12 @@ const { randomBytes } = require("node:crypto");
 const { roomService } = require("./rooms");
 const { bookingEligible, hotelToday, stayError } = require("../validation");
 
-const fields = `b.id, b.booking_reference, b.guest_id, b.room_id, b.status, b.created_at,
+const calendarFields = `b.id, b.booking_reference, b.status, g.full_name, r.room_number,
   to_char(b.arrival_date, 'YYYY-MM-DD') AS arrival_date,
-  to_char(b.departure_date, 'YYYY-MM-DD') AS departure_date,
+  to_char(b.departure_date, 'YYYY-MM-DD') AS departure_date`;
+const fields = `${calendarFields}, b.guest_id, b.room_id, b.created_at,
   b.total_nights, b.nightly_rate_snapshot, b.total_amount,
-  g.full_name, r.room_number, r.room_type_id, t.name AS room_type_name`;
+  r.room_type_id, t.name AS room_type_name`;
 const joins = `FROM reservations b JOIN guests g ON g.id = b.guest_id
   JOIN rooms r ON r.id = b.room_id JOIN room_types t ON t.id = r.room_type_id`;
 const sorts = {
@@ -35,12 +36,22 @@ async function checkGuest(client, id) {
 }
 
 function reservationService(db) {
-  async function list({ search, status, room_type_id, arrival_date, departure_date,
-    sort = "created_at", direction = "desc", page = 1, page_size = 10 }) {
-    const where = `WHERE ($1::text IS NULL OR strpos(lower(b.booking_reference), lower($1)) > 0
+  const matching = `WHERE ($1::text IS NULL OR strpos(lower(b.booking_reference), lower($1)) > 0
         OR strpos(lower(g.full_name), lower($1)) > 0 OR strpos(lower(r.room_number), lower($1)) > 0)
       AND ($2::text IS NULL OR b.status = $2)
-      AND ($3::integer IS NULL OR r.room_type_id = $3)
+      AND ($3::integer IS NULL OR r.room_type_id = $3)`;
+
+  async function calendar({ search, status, room_type_id, arrival_date, departure_date }) {
+    const { rows } = await db.query(`SELECT ${calendarFields} ${joins} ${matching}
+      AND b.arrival_date < $5::date AND b.departure_date > $4::date
+      ORDER BY b.arrival_date, b.id`,
+    [search?.trim() || null, status, room_type_id, arrival_date, departure_date]);
+    return rows;
+  }
+
+  async function list({ search, status, room_type_id, arrival_date, departure_date,
+    sort = "created_at", direction = "desc", page = 1, page_size = 10 }) {
+    const where = `${matching}
       AND ($4::date IS NULL OR b.arrival_date = $4)
       AND ($5::date IS NULL OR b.departure_date = $5)`;
     const params = [search?.trim() || null, status, room_type_id, arrival_date, departure_date];
@@ -144,7 +155,7 @@ function reservationService(db) {
     });
   }
 
-  return { list, details, events, create, transition };
+  return { list, calendar, details, events, create, transition };
 }
 
 module.exports = { reservationService, ReservationError, sorts, transitions };

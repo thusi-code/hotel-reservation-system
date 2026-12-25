@@ -34,6 +34,18 @@ module.exports = function reservationRoutes(db) {
     res.json({ success: true, data: await service.list(query) });
   });
 
+  router.get("/calendar", async (req, res) => {
+    const query = req.query;
+    const allowed = ["search", "status", "room_type_id", "arrival_date", "departure_date"];
+    if (!query.arrival_date || !query.departure_date ||
+        Object.entries(query).some(([key, value]) =>
+          !allowed.includes(key) || typeof value !== "string" || !filters[key](value)) ||
+        query.arrival_date >= query.departure_date) {
+      return fail(res, 400, "Invalid calendar range or reservation filter.");
+    }
+    res.json({ success: true, data: { reservations: await service.calendar(query) } });
+  });
+
   function read(key, load) {
     return async (req, res) => {
       const result = await load(req.params.id);

@@ -10,6 +10,7 @@ import Login from "@/pages/Login";
 import PlaceholderPage from "@/pages/PlaceholderPage";
 import Rooms from "@/pages/rooms/Rooms";
 import Reservations from "@/pages/reservations/Reservations";
+import ReservationCalendar from "@/pages/reservations/ReservationCalendar";
 import Guests from "@/pages/guests/Guests";
 import StaffLanding from "@/pages/StaffLanding";
 import ProtectedRoute from "@/routes/ProtectedRoute";
@@ -66,7 +67,8 @@ function StaffRoutes() {
                                     {
                                         [`/${role}/rooms`]: <Rooms />,
                                         [`/${role}/guests`]: <Guests />,
-                                        [`/${role}/reservations`]: <Reservations />
+                                        [`/${role}/reservations`]: <Reservations />,
+                                        [`/${role}/calendar`]: <ReservationCalendar />
                                     }[path] ?? <PlaceholderPage title={label} />
                                 }
                             />

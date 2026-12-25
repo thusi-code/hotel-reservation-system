@@ -49,7 +49,7 @@ function DrawerContent({ result, actions }) {
                 <div className="border-t"><ReservationInfo record={data} /></div>
                 <Timeline events={data.events} />
             </div>
-            {actions(data, true)}
+            {actions?.(data, true)}
         </>
     );
 }

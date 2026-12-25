@@ -1,0 +1,94 @@
+.reservation-calendar .fc {
+    --fc-border-color: #e2e8f0;
+    --fc-neutral-bg-color: #f8fafc;
+    --fc-today-bg-color: #eef2ff;
+    --fc-list-event-hover-bg-color: #f5f3ff;
+    --fc-event-bg-color: transparent;
+    --fc-event-border-color: transparent;
+    font-size: 0.875rem;
+    color: #334155;
+}
+
+.reservation-calendar .fc .fc-col-header-cell,
+.reservation-calendar .fc .fc-popover-header {
+    background: #f8fafc;
+    padding: 0.5rem;
+    font-weight: 600;
+}
+
+.reservation-calendar .fc .fc-daygrid-day-number {
+    margin: 0.25rem;
+    padding: 0.2rem 0.45rem;
+    font-weight: 500;
+}
+
+.reservation-calendar .fc .fc-day-today .fc-daygrid-day-number,
+.reservation-calendar .fc .fc-list-day.fc-day-today th {
+    background: #4338ca;
+    color: white;
+}
+
+.reservation-calendar .fc .fc-day-today .fc-daygrid-day-number {
+    border-radius: 0.5rem;
+}
+
+.reservation-calendar .fc .fc-daygrid-day-frame {
+    min-height: 8rem;
+}
+
+.reservation-calendar .fc .fc-dayGridWeek-view .fc-daygrid-day-frame {
+    min-height: 21rem;
+}
+
+.reservation-calendar .fc .fc-event,
+.reservation-calendar .fc .fc-list-event button {
+    cursor: pointer;
+}
+
+.reservation-calendar .fc .fc-event-main {
+    container-type: inline-size;
+}
+
+@container (width < 17rem) {
+    .reservation-calendar .stay-reference {
+        display: none;
+    }
+}
+
+.reservation-calendar .fc .fc-daygrid-more-link {
+    color: #4338ca;
+    font-weight: 600;
+    padding: 0.2rem 0.4rem;
+}
+
+.reservation-calendar .fc .fc-popover {
+    width: min(20rem, 85vw);
+    border-radius: 0.75rem;
+    overflow: hidden;
+}
+
+.reservation-calendar .fc .fc-popover-body {
+    max-height: min(45vh, 17rem);
+    overflow-y: auto;
+}
+
+.reservation-calendar .fc .fc-list-event-graphic,
+.reservation-calendar .fc .fc-list-event-time {
+    display: none;
+}
+
+.reservation-calendar .fc .fc-list-event-title {
+    padding: 0.8rem;
+}
+
+.reservation-calendar .fc .fc-list-empty {
+    min-height: 12rem;
+    padding: 1rem;
+    text-align: center;
+}
+
+.reservation-calendar .fc :focus-visible,
+.reservation-calendar [role="region"]:focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: -2px;
+}

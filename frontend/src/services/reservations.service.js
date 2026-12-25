@@ -1,9 +1,17 @@
 import api from "./api";
 
-export async function getReservations(query, signal) {
+async function fetchReservations(path, query, signal) {
     const params = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== ""));
-    const { data } = await api.get("/reservations", { params, signal });
+    const { data } = await api.get(path, { params, signal });
     return data.data;
+}
+
+export function getReservations(query, signal) {
+    return fetchReservations("/reservations", query, signal);
+}
+
+export function getCalendarReservations(query, signal) {
+    return fetchReservations("/reservations/calendar", query, signal);
 }
 
 export async function getReservation(id, signal) {
