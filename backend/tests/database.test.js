@@ -1,5 +1,6 @@
 require("dotenv").config({ quiet: true });
 
+// Isolated test database configuration
 const TEST_DATABASE = "hotel_reservation_test";
 process.env.DB_NAME = TEST_DATABASE;
 
@@ -11,17 +12,19 @@ const { migrate, seed } = require("../scripts/database");
 let client;
 let fixtureIds;
 
+// Test database safety and transaction helpers
 async function verifyTestDatabase(connection) {
   const { rows } = await connection.query("SELECT current_database() AS name");
   expect(rows[0].name).toBe(TEST_DATABASE);
 }
 
 async function rollbackIfOpen(connection) {
-  if (connection.getTransactionStatus() !== "I") {
+  if (connection && connection.getTransactionStatus() !== "I") {
     await connection.query("ROLLBACK");
   }
 }
 
+// Database initialization and test fixture preparation
 beforeAll(async () => {
   client = await pool.connect();
   await verifyTestDatabase(client);
@@ -43,6 +46,7 @@ beforeAll(async () => {
   fixtureIds = rows[0];
 }, 30000);
 
+// Test transaction isolation and resource cleanup
 beforeEach(() => client.query("BEGIN"));
 afterEach(() => rollbackIfOpen(client));
 
@@ -51,6 +55,7 @@ afterAll(async () => {
   await pool.end();
 });
 
+// Database assertion and test data helpers
 function expectDatabaseError(operation, code, constraint) {
   const expected = constraint ? { code, constraint } : { code };
   return expect(operation).rejects.toMatchObject(expected);
@@ -80,9 +85,45 @@ function insertEvent(reservationId, fromStatus, toStatus) {
   );
 }
 
+
+// Unique constraint tests
 describe("Unique constraints", () => {
+  test("rejects duplicate users.username", async () => {
+    const usernameA = randomUUID();
+    const usernameB = randomUUID();
+
+    const first = await client.query(
+      `INSERT INTO users (full_name, username, password_hash, role)
+       SELECT 'Test User A', $1, password_hash, 'receptionist'
+       FROM users WHERE id = $2
+       RETURNING id, username`,
+      [usernameA, fixtureIds.users],
+    );
+
+    const second = await client.query(
+      `INSERT INTO users (full_name, username, password_hash, role)
+       SELECT 'Test User B', $1, password_hash, 'manager'
+       FROM users WHERE id = $2
+       RETURNING id, username`,
+      [usernameB, fixtureIds.users],
+    );
+
+    expect(first.rowCount).toBe(1);
+    expect(second.rowCount).toBe(1);
+    expect(first.rows[0].id).not.toBe(second.rows[0].id);
+    expect(first.rows[0].username).not.toBe(second.rows[0].username);
+
+    await expectDatabaseError(
+      client.query(
+        "UPDATE users SET username = $1 WHERE id = $2",
+        [first.rows[0].username, second.rows[0].id],
+      ),
+      "23505",
+      "users_username_key",
+    );
+  });
+
   test.each([
-    ["users", "username", "demo_manager"],
     ["rooms", "room_number", "102"],
     ["room_types", "name", "Deluxe"],
     ["reservations", "booking_reference", "DEMO-2027-102"],
@@ -98,6 +139,7 @@ describe("Unique constraints", () => {
   });
 });
 
+// Foreign key and referential integrity tests
 describe("Referential integrity", () => {
   test.each([
     ["rooms", "room_type_id"],
@@ -124,6 +166,7 @@ describe("Referential integrity", () => {
   });
 });
 
+// Database column validation tests
 describe("Column validation", () => {
   test.each([
     ["rooms", "capacity", 0],
@@ -146,6 +189,7 @@ describe("Column validation", () => {
   });
 });
 
+// Reservation event and status transition tests
 describe("Reservation events", () => {
   test.each([
     [null, "cancelled"],
@@ -163,6 +207,7 @@ describe("Reservation events", () => {
   });
 });
 
+// Reservation date validation, pricing and occupancy tests
 describe("Reservation dates, pricing and occupancy", () => {
   test.each([
     ["2027-01-12", "2027-01-12", "23514", "reservations_check"],
@@ -226,6 +271,7 @@ describe("Reservation dates, pricing and occupancy", () => {
   });
 });
 
+// Concurrency synchronization and committed test data cleanup
 async function waitForBlockedInsert(processId) {
   for (let attempt = 0; attempt < 100; attempt++) {
     const { rows } = await client.query(
@@ -250,6 +296,7 @@ async function removeCommittedBooking(reservationId, eventId) {
   await client.query("COMMIT");
 }
 
+// Transaction rollback and concurrent booking tests
 describe("Transactions and concurrency", () => {
   test("rolls back an earlier insert after an overlapping insert fails", async () => {
     const first = await insertReservation("2027-01-12", "2027-01-14");

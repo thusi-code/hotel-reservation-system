@@ -3,8 +3,9 @@ const { randomUUID, randomBytes } = require("node:crypto");
 const request = require("supertest");
 const jwt = require("jsonwebtoken");
 
+// Authentication test environment configuration
 const origin = "https://staff.example.test";
-const password = " " + randomUUID() + " ";
+const password = " " + randomUUID() + " "; 
 Object.assign(process.env, {
   DB_NAME: "hotel_reservation_test", NODE_ENV: "test",
   FRONTEND_ORIGIN: origin, JWT_SECRET: randomBytes(32).toString("hex")
@@ -16,6 +17,8 @@ const { authenticate, authorize } = require("../src/middleware/auth");
 const createApp = require("../src/app");
 
 let db, api, manager, receptionist;
+
+// Database initialization and staff test fixtures
 beforeAll(async () => {
   db = await pool.connect();
   const check = await db.query("SELECT current_database() AS name");
@@ -38,6 +41,7 @@ beforeAll(async () => {
   api = request(app);
 }, 30000);
 
+// Transaction rollback and database resource cleanup
 afterAll(async () => {
   try {
     if (db?.getTransactionStatus() === "T" || db?.getTransactionStatus() === "E") {
@@ -49,6 +53,7 @@ afterAll(async () => {
   }
 });
 
+// Authentication request helpers and expected responses
 const post = path => api.post("/api/auth/" + path).set("Origin", origin);
 const login = body => post("login").send(body);
 const signIn = user => login({ username: " " + user.username + " ", password }).expect(200);
@@ -59,6 +64,7 @@ const invalid = { success: false, message: "Invalid username or password" };
 const required = { success: false, message: "Authentication required" };
 const success = user => ({ success: true, message: "Login successful", data: { user } });
 
+// Staff login and credential validation tests
 test("AUTH-T01 Manager login", async () => {
   expect((await signIn(manager)).body).toEqual(success(manager));
 });
@@ -75,6 +81,7 @@ test("AUTH-T04 Unknown username", async () => {
   await login({ username: randomUUID(), password }).expect(401, invalid);
 });
 
+// Required login field validation tests
 test("AUTH-T05 Missing username", async () => {
   await login({ password }).expect(400, {
     success: false, message: "Validation failed", errors: { username: "Username is required" }
@@ -87,6 +94,7 @@ test("AUTH-T06 Missing password", async () => {
   });
 });
 
+// Session authentication and JWT validation tests
 test("AUTH-T07 Current user", async () => {
   await me(cookie(await signIn(manager))).expect(200, { success: true, data: { user: manager } });
 });
@@ -107,11 +115,13 @@ test("AUTH-T10 Expired JWT", async () => {
   await me("access_token=" + token).expect(401, required);
 });
 
+// Role-based access control test
 test("AUTH-T11 Receptionist denied manager access", async () => {
   await api.get("/api/test/manager").set("Cookie", cookie(await signIn(receptionist)))
     .expect(403, { success: false, message: "Forbidden" });
 });
 
+// Logout and token revocation tests
 test("AUTH-T12 Logout clears cookie", async () => {
   const result = await logout(cookie(await signIn(manager)))
     .expect(200, { success: true, message: "Logout successful" });
@@ -126,6 +136,7 @@ test("AUTH-T13 Revoked token rejected", async () => {
   await me(value).expect(401, required);
 });
 
+// Cookie security configuration tests
 test("AUTH-T14 Cookie security", async () => {
   for (const mode of ["test", "production"]) {
     let isolated;
@@ -144,6 +155,7 @@ test("AUTH-T14 Cookie security", async () => {
   }
 });
 
+// Authentication response data security test
 test("AUTH-T15 Only safe fields in response bodies", async () => {
   const result = await signIn(manager);
   const value = cookie(result);
