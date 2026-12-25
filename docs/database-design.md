@@ -6,6 +6,10 @@ The system uses PostgreSQL as the shared relational database for the local React
 
 The design is based on the SE-07 task brief and the finalized project requirements. The database name is `hotel_reservation_db`. Table and column names use snake_case.
 
+## Entity Relationship Diagram (ERD)
+
+![Hotel Reservation and Check-in System ERD](diagrams/erd.png)
+
 ## 2. Data dictionary
 
 **Conventions:** PK = primary key; FK = foreign key; UNIQUE = unique constraint. Identity columns use `GENERATED ALWAYS AS IDENTITY`. All foreign keys are non-nullable and use `ON DELETE RESTRICT` and the default `ON UPDATE NO ACTION`. Timestamps use `TIMESTAMPTZ`.
