@@ -6,6 +6,7 @@ import { getNavigationByRole } from "@/config/navigation";
 import { ROLES, isValidRole } from "@/config/permissions";
 import AuthProvider from "@/context/AuthProvider";
 import useAuth from "@/hooks/useAuth";
+import Dashboard from "@/pages/Dashboard";
 import Login from "@/pages/Login";
 import PlaceholderPage from "@/pages/PlaceholderPage";
 import Rooms from "@/pages/rooms/Rooms";
@@ -66,6 +67,7 @@ function StaffRoutes() {
                                 path={path}
                                 element={
                                     {
+                                        [`/${role}/dashboard`]: <Dashboard />,
                                         [`/${role}/rooms`]: <Rooms />,
                                         [`/${role}/guests`]: <Guests />,
                                         [`/${role}/reservations`]: <Reservations />,

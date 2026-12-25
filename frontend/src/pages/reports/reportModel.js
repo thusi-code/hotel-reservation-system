@@ -94,8 +94,7 @@ export function reportModel(kind, data) {
         rows: [...breakdown, { ...summary, name: "Overall total" }]
     };
     const entries = Object.entries(statuses);
-    const chart = distribution("Reservation Status Distribution", entries.map(([key, item]) => [item.label, summary[key]]));
-    chart.points.forEach((item, i) => { item.fill = statusColors[i]; });
+    const chart = reservationDistribution(summary);
     return {
         ...common, title: "Reservations Report",
         policy: "Current statuses for bookings created during this period in hotel time. The cancelled trend uses booking creation dates, not cancellation event dates.",
@@ -104,4 +103,11 @@ export function reportModel(kind, data) {
             trend("Cancelled Bookings by Creation Date", daily, "cancelled", "line", statusColors[3])],
         columns: reservationColumns, rows: records
     };
+}
+
+export function reservationDistribution(summary) {
+    const entries = Object.entries(statuses);
+    const chart = distribution("Reservation Status Distribution", entries.map(([key, item]) => [item.label, summary[key]]));
+    chart.points.forEach((item, i) => { item.fill = statusColors[i]; });
+    return chart;
 }

@@ -3,7 +3,9 @@ const roomFields = `
   r.capacity, r.nightly_rate, r.is_active
 `;
 
+// Room and room type management service
 function roomService(db) {
+  // Retrieve all room types
   async function listTypes() {
     const { rows } = await db.query(
       "SELECT id, name, description FROM room_types ORDER BY name"
@@ -12,6 +14,7 @@ function roomService(db) {
     return rows;
   }
 
+  // Create or update a room type
   async function saveType({ name, description }, id) {
     const result = id
       ? await db.query(
@@ -32,6 +35,7 @@ function roomService(db) {
     return result.rows[0];
   }
 
+  // Retrieve rooms with search and filtering
   async function listRooms({ search, room_type_id, is_active }) {
     const { rows } = await db.query(
       `SELECT ${roomFields}
@@ -47,9 +51,10 @@ function roomService(db) {
     return rows;
   }
 
-  async function availableRooms({ arrival, departure, room_type_id }, roomId) {
+  // Check room availability and exclude overlapping reservations
+  async function availableRooms({ arrival, departure, room_type_id }, roomId, countOnly = false) {
     const { rows } = await db.query(
-      `SELECT ${roomFields}
+      `SELECT ${countOnly ? "count(*)::integer AS available" : roomFields}
        FROM rooms r
        JOIN room_types t ON t.id = r.room_type_id
        WHERE r.is_active
@@ -62,13 +67,14 @@ function roomService(db) {
              AND b.arrival_date < $2::date
              AND b.departure_date > $1::date
          )
-       ORDER BY r.room_number`,
+       ${countOnly ? "" : "ORDER BY r.room_number"}`,
       [arrival, departure, room_type_id, roomId]
     );
 
-    return rows;
+    return countOnly ? rows[0].available : rows;
   }
 
+  // Create or update room details
   async function saveRoom(room, id) {
     const values = [
       room.room_number,

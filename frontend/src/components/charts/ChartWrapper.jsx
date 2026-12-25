@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 import ModernCard from '@/components/ui/ModernCard';
 
 const ChartWrapper = ({
-    title, subtitle, children, className = '', headerRight,
+    title, subtitle, children, compact = false, footer, className = '', headerRight,
     loading = false, empty = false, emptyMessage = 'No data available',
     height = 300, loadingMessage = 'Loading chart...'
 }) => {
@@ -10,7 +10,8 @@ const ChartWrapper = ({
         ? height : 300;
 
     return (
-        <ModernCard padding="medium" rounded="xl" className={cn('min-w-0', className)}>
+        <ModernCard padding={compact ? "small" : "medium"} rounded="xl" glow={!compact} hover={!compact}
+            shadow={compact ? "none" : "xl"} className={cn('min-w-0', compact && "[&>div]:h-full", className)}>
             {(title || subtitle || headerRight) && (
                 <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
                     <div className="min-w-0">
@@ -20,7 +21,7 @@ const ChartWrapper = ({
                     {headerRight && <div className="flex items-center gap-2">{headerRight}</div>}
                 </div>
             )}
-            <div style={{ height: safeHeight }} className="w-full min-w-0" aria-busy={loading}>
+            <div style={{ height: safeHeight }} className="relative w-full min-w-0" aria-busy={loading}>
                 {loading ? (
                     <div role="status" className="h-full flex flex-col items-center justify-center gap-3">
                         <div aria-hidden="true" className="motion-safe:animate-pulse flex flex-col items-center gap-3">
@@ -35,6 +36,7 @@ const ChartWrapper = ({
                     </div>
                 ) : children}
             </div>
+            {footer}
         </ModernCard>
     );
 };

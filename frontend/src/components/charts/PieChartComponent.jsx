@@ -20,10 +20,10 @@ const CustomTooltip = ({ active, payload, total, totalLabel, formatter, locale }
 
 const PieChartComponent = ({
     data, title, subtitle, innerRadius = 60, outerRadius = 90, height = 300,
-    className = '', headerRight, loading = false, empty = false,
+    className = '', compact = false, headerRight, loading = false, empty = false,
     emptyMessage = 'No data available', showLegend = true, showTooltip = true,
     labelFormat = null, colors = PIE_COLORS, currency = false,
-    totalLabel = 'Total', isTotal = true, nameKey = 'name', valueKey = 'value',
+    centerTotal = false, footer, totalLabel = 'Total', isTotal = true, nameKey = 'name', valueKey = 'value',
     locale = 'en-LK', currencyCode = 'LKR', tooltipFormatter, animate = false,
     loadingMessage
 }) => {
@@ -56,8 +56,12 @@ const PieChartComponent = ({
     ) : null;
 
     return (
-        <ChartWrapper {...{ title, subtitle, className, loading, emptyMessage, height, loadingMessage }}
+        <ChartWrapper {...{ compact, footer, title, subtitle, className, loading, emptyMessage, height, loadingMessage }}
             headerRight={headerRight ?? totalBadge} empty={empty || !hasData}>
+            {centerTotal && <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
+                <strong className="text-2xl">{formatValue(total)}</strong>
+                <span className="text-xs text-muted-foreground">{totalLabel}</span>
+            </div>}
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <PieChart margin={{ top: 12, right: 16, bottom: 8, left: 16 }}>
                     <Pie data={positiveRows} dataKey="value" nameKey="name" cx="50%" cy="50%"

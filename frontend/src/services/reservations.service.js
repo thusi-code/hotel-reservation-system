@@ -6,6 +6,10 @@ async function fetchReservations(path, query, signal) {
     return data.data;
 }
 
+export function getDashboard(_, signal) {
+    return fetchReservations("/dashboard", {}, signal);
+}
+
 export function getReservations(query, signal) {
     return fetchReservations("/reservations", query, signal);
 }

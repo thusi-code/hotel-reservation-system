@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import { useState } from "react";
 import { Eye, History, Pencil, Plus } from "lucide-react";
 
@@ -71,7 +72,8 @@ export default function Guests() {
     const canCreate = hasPermission(user.role, PERMISSIONS.GUEST_CREATE);
     const canEdit = hasPermission(user.role, PERMISSIONS.GUEST_UPDATE);
     const [search, setSearch] = useState("");
-    const [panel, setPanel] = useState(null);
+    const { state } = useLocation();
+    const [panel, setPanel] = useState(() => canCreate && state?.registerGuest ? { mode: "add" } : null);
     const drawerOpen = panel?.mode === "overview" || panel?.mode === "history";
     const query = search.trim();
     const { data, loading, error, refresh } = useGuestData(getGuests, query, query ? 250 : 0);

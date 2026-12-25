@@ -2,6 +2,7 @@ const { randomBytes } = require("node:crypto");
 const { roomService } = require("./rooms");
 const { bookingEligible, hotelToday, stayError } = require("../validation");
 
+// Shared reservation query definitions
 const calendarFields = `b.id, b.booking_reference, b.status, g.full_name, r.room_number,
   to_char(b.arrival_date, 'YYYY-MM-DD') AS arrival_date,
   to_char(b.departure_date, 'YYYY-MM-DD') AS departure_date`;
@@ -10,6 +11,13 @@ const fields = `${calendarFields}, b.guest_id, b.room_id, b.created_at,
   r.room_type_id, t.name AS room_type_name`;
 const joins = `FROM reservations b JOIN guests g ON g.id = b.guest_id
   JOIN rooms r ON r.id = b.room_id JOIN room_types t ON t.id = r.room_type_id`;
+const statusCounts = `count(*) AS total,
+  count(*) FILTER (WHERE status = 'confirmed') AS confirmed,
+  count(*) FILTER (WHERE status = 'checked_in') AS checked_in,
+  count(*) FILTER (WHERE status = 'checked_out') AS checked_out,
+  count(*) FILTER (WHERE status = 'cancelled') AS cancelled`;
+
+// Allowed sorting fields and reservation status transitions
 const sorts = {
   created_at: "b.created_at", booking_reference: "b.booking_reference", full_name: "g.full_name",
   room_number: "r.room_number", room_type_name: "t.name", arrival_date: "b.arrival_date",
@@ -18,6 +26,7 @@ const sorts = {
 };
 const transitions = { checked_in: "confirmed", checked_out: "checked_in", cancelled: "confirmed" };
 
+// Custom reservation error
 class ReservationError extends Error {
   constructor(status, message) {
     super(message);
@@ -25,6 +34,7 @@ class ReservationError extends Error {
   }
 }
 
+// Guest booking eligibility validation
 async function checkGuest(client, id) {
   const { rows } = await client.query(
     "SELECT full_name, phone, identity_type, identity_number FROM guests WHERE id = $1 FOR SHARE", [id]
@@ -35,12 +45,19 @@ async function checkGuest(client, id) {
   }
 }
 
+// Exclude sensitive guest fields from reservation summaries
+function publicReservation({ phone, identity_type, identity_number, ...row }) {
+  return { ...row, bookingEligible: bookingEligible({ full_name: row.full_name, phone, identity_type, identity_number }) };
+}
+
+// Reservation management service
 function reservationService(db) {
   const matching = `WHERE ($1::text IS NULL OR strpos(lower(b.booking_reference), lower($1)) > 0
         OR strpos(lower(g.full_name), lower($1)) > 0 OR strpos(lower(r.room_number), lower($1)) > 0)
       AND ($2::text IS NULL OR b.status = $2)
       AND ($3::integer IS NULL OR r.room_type_id = $3)`;
 
+  // Retrieve reservations for the calendar
   async function calendar({ search, status, room_type_id, arrival_date, departure_date }) {
     const { rows } = await db.query(`SELECT ${calendarFields} ${joins} ${matching}
       AND b.arrival_date < $5::date AND b.departure_date > $4::date
@@ -49,6 +66,7 @@ function reservationService(db) {
     return rows;
   }
 
+  // Reservation listing with filtering, sorting and pagination
   async function list({ search, status, room_type_id, arrival_date, departure_date,
     sort = "created_at", direction = "desc", page = 1, page_size = 10 }) {
     const where = `${matching}
@@ -61,26 +79,21 @@ function reservationService(db) {
         ORDER BY ${sorts[sort]} ${direction === "asc" ? "ASC" : "DESC"}, b.id DESC
         LIMIT $6 OFFSET $7`, [...params, page_size, (page - 1) * page_size]),
       db.query(`SELECT count(*) AS total ${joins} ${where}`, params),
-      db.query(`SELECT count(*) AS total,
-        count(*) FILTER (WHERE status = 'confirmed') AS confirmed,
-        count(*) FILTER (WHERE status = 'checked_in') AS checked_in,
-        count(*) FILTER (WHERE status = 'checked_out') AS checked_out,
-        count(*) FILTER (WHERE status = 'cancelled') AS cancelled FROM reservations`)
+      db.query(`SELECT ${statusCounts} FROM reservations`)
     ]);
     const summary = Object.fromEntries(Object.entries(totals.rows[0]).map(([k, v]) => [k, Number(v)]));
-    const reservations = records.rows.map(({ phone, identity_type, identity_number, ...row }) => ({
-      ...row,
-      bookingEligible: bookingEligible({ full_name: row.full_name, phone, identity_type, identity_number })
-    }));
+    const reservations = records.rows.map(publicReservation);
     return { reservations, total: Number(count.rows[0].total), summary };
   }
 
+  // Retrieve complete reservation details
   async function details(id) {
     const { rows } = await db.query(`SELECT ${fields}, r.capacity, g.phone, g.email,
       g.identity_type, g.identity_number, g.nationality, g.address ${joins} WHERE b.id = $1`, [id]);
     if (rows[0]) return { ...rows[0], bookingEligible: bookingEligible(rows[0]) };
   }
 
+  // Retrieve reservation audit history
   async function events(id) {
     const { rows } = await db.query(`SELECT e.id, e.actor_id, e.from_status, e.to_status,
       e.occurred_at, u.full_name AS actor_name FROM reservations b
@@ -89,6 +102,7 @@ function reservationService(db) {
     return rows.length ? rows.filter(row => row.id != null) : null;
   }
 
+  // Transaction management and reservation audit logging
   async function record(actor, operation) {
     const client = await db.connect();
     try {
@@ -106,6 +120,7 @@ function reservationService(db) {
     }
   }
 
+  // Create a reservation with guest and room availability validation
   function create(actor, { guest_id, room_id, arrival_date, departure_date }) {
     return record(actor, async client => {
       await checkGuest(client, guest_id);
@@ -128,6 +143,7 @@ function reservationService(db) {
     });
   }
 
+  // Handle check-in, check-out and cancellation status transitions
   function transition(actor, id, status) {
     return record(actor, async client => {
       const { rows: [current] } = await client.query(
@@ -158,4 +174,4 @@ function reservationService(db) {
   return { list, calendar, details, events, create, transition };
 }
 
-module.exports = { reservationService, ReservationError, sorts, transitions };
+module.exports = { reservationService, ReservationError, sorts, transitions, calendarFields, joins, statusCounts, publicReservation };

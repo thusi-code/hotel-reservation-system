@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, Eye, Layers, ListFilter, Plus, Search } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, Layers, ListFilter, Plus, Search } from "lucide-react";
 import AdminTable from "@/components/ui/AdminTable";
 import Button from "@/components/ui/Button";
 import FormCombobox from "@/components/ui/FormCombobox";
@@ -8,16 +9,16 @@ import PageHeader from "@/components/ui/PageHeader";
 import StatCard from "@/components/ui/StatCard";
 import { hasPermission, PERMISSIONS } from "@/config/permissions";
 import useAuth from "@/hooks/useAuth";
-import { showConfirmation, showError, showSuccess } from "@/lib/alerts";
-import { getReservations, transitionReservation } from "@/services/reservations.service";
-import { getRoomTypes, roomError } from "@/services/rooms.service";
+import { showSuccess } from "@/lib/alerts";
+import { getReservations } from "@/services/reservations.service";
+import { getRoomTypes } from "@/services/rooms.service";
 import useGuestData from "../guests/useGuestData";
 import { formatDate } from "../guests/format";
 import { LoadError, Status } from "./ReservationInfo";
 import { money, statuses } from "./reservationOptions";
-import { checkInError, useHotelToday } from "./stayDates";
+import { useHotelToday } from "./stayDates";
 import NewReservation from "./NewReservation";
-import ReservationDrawer from "./ReservationDrawer";
+import useReservationActions from "./useReservationActions";
 
 const columns = [
     ["booking_reference", "Booking Reference"], ["full_name", "Guest Name"],
@@ -33,14 +34,18 @@ export default function Reservations() {
     const today = useHotelToday();
     const { user } = useAuth();
     const can = permission => hasPermission(user.role, permission);
-    const [query, setQuery] = useState(initial);
-    const [creating, setCreating] = useState(false);
-    const [drawer, setDrawer] = useState(null);
-    const [busy, setBusy] = useState(false);
-    const pending = useRef(false);
+    const { state } = useLocation();
+    const [query, setQuery] = useState(() => ({
+        ...initial,
+        ...(state?.upcoming && { status: "confirmed", sort: "arrival_date", direction: "asc" }),
+        arrival_date: state?.arrival_date ?? "",
+        departure_date: state?.departure_date ?? ""
+    }));
+    const [creating, setCreating] = useState(() => Boolean(state?.newReservation));
     const types = useGuestData(getRoomTypes, null);
     const options = types.data?.map(type => ({ value: type.id, label: type.name })) ?? [];
     const { data, loading, error, refresh } = useGuestData(getReservations, query, query.search ? 250 : 0);
+    const { actions, details } = useReservationActions(today, refresh);
     const { page, page_size, sort, direction } = query;
     const total = data?.total ?? 0;
     const pages = Math.max(1, Math.ceil(total / page_size));
@@ -48,74 +53,6 @@ export default function Reservations() {
 
     function filter({ target }) {
         setQuery({ ...query, page: 1, [target.name]: target.value });
-    }
-
-    function refreshReservation() {
-        refresh();
-        setDrawer(current => current && { ...current, revision: current.revision + 1 });
-    }
-
-    async function change(row, target) {
-        if (pending.current || (target === "checked_in" && checkInError(row))) return;
-        pending.current = true;
-        setBusy(true);
-        const { action, label } = statuses[target];
-        const cancel = target === "cancelled";
-        try {
-            const confirmed = await showConfirmation({
-                title: action + "?",
-                message: `${row.booking_reference} - ${row.full_name}, room ${row.room_number}.` +
-                    (cancel ? " This will release the reserved dates and cannot be undone." : ""),
-                destructive: cancel, confirmButtonText: action, cancelButtonText: "Go Back"
-            });
-            if (!confirmed) return;
-            const reason = target === "checked_in" && checkInError(row);
-            if (reason) {
-                await showError(reason);
-                return;
-            }
-            await transitionReservation(row.id, target);
-            refreshReservation();
-            await showSuccess(`${row.booking_reference} - ${label}`);
-        } catch (err) {
-            refreshReservation();
-            await showError(roomError(err));
-        } finally {
-            pending.current = false;
-            setBusy(false);
-        }
-    }
-
-    function actions(row, footer = false) {
-        const allowed = Object.entries(statuses).filter(([, item]) =>
-            item.from === row.status && can(item.permission));
-        const reason = allowed.some(([target]) => target === "checked_in") && checkInError(row, today);
-        if (footer && !allowed.length) return null;
-        return (
-            <div className={`flex justify-end gap-2 ${footer ? "flex-wrap border-t py-4" : ""}`}>
-                {!footer && <Button title="View Details" aria-label="View Details" variant="ghost"
-                    className="size-9 bg-indigo-50 p-0 text-indigo-700 sm:p-0" iconLeft={<Eye size={16} />}
-                    onClick={event => setDrawer({ row, trigger: event.currentTarget, revision: 0 })} />}
-                {allowed.map(([target, { action, icon: Icon, badge }]) => (
-                    target === "checked_in" && reason ? (
-                        <span key={target} tabIndex={0} title={reason} aria-label={action + ". " + reason}
-                            role="group" className="group relative inline-flex focus-visible:ring-2">
-                            <Button disabled aria-label={action + ". " + reason} text={footer ? action : undefined}
-                                size="small" variant="ghost" iconLeft={<Icon size={16} />}
-                                className={footer ? "tracking-normal" : "size-9 p-0 sm:p-0"} />
-                            <span role="tooltip" className="absolute bottom-full right-0 z-10 hidden w-48 rounded-lg
-                                bg-slate-800 p-2 text-xs whitespace-normal text-white group-hover:block group-focus:block">
-                                {reason}
-                            </span>
-                        </span>
-                    ) : <Button key={target} title={action} aria-label={action} disabled={busy}
-                        text={footer ? action : undefined} size="small" iconLeft={<Icon size={16} />}
-                        variant={footer ? target === "cancelled" ? "danger" : "primary" : "ghost"}
-                        className={footer ? "tracking-normal" : `size-9 p-0 sm:p-0 ${badge}`}
-                        onClick={() => change(row, target)} />
-                ))}
-            </div>
-        );
     }
 
     const tableColumns = columns.map(([key, label, format]) => {
@@ -182,8 +119,7 @@ export default function Reservations() {
                     setQuery({ ...initial, page_size });
                     showSuccess("Reservation confirmed. Booking reference " + record.booking_reference);
                 }} />}
-            {drawer && <ReservationDrawer {...drawer} busy={busy} onClose={() => setDrawer(null)}
-                actions={actions} />}
+            {details}
         </div>
     );
 }

@@ -5,13 +5,13 @@ import { tickStyle, legendStyle, axisLabel, palette, normalizeSeries, formatWith
 
 const BarChartComponent = ({
     data, title, subtitle, xAxisKey = 'month', bars = [], height = 300,
-    className = '', headerRight, loading = false, empty = false,
+    className = '', compact = false, headerRight, loading = false, empty = false,
     emptyMessage = 'No data available', tooltipFormatter = null,
     colors = ['#8B5CF6', '#EC4899', '#F59E0B'], layout = 'horizontal',
     leftAxisLabel, rightAxisLabel, leftAxisFormatter, rightAxisFormatter,
     leftAxisKeys = [], rightAxisKeys = [], leftAxisDomain = [0, 'auto'],
     rightAxisDomain = [0, 'auto'], showLegend = true, showTooltip = true,
-    locale = 'en-LK', animate = false, barSize = 40, categoryAxisWidth = 100, loadingMessage
+    locale = 'en-LK', animate = false, barSize = 40, allowDecimals = true, categoryAxisWidth = 100, loadingMessage
 }) => {
     const left = Array.isArray(leftAxisKeys) ? leftAxisKeys : [];
     const right = Array.isArray(rightAxisKeys) ? rightAxisKeys : [];
@@ -32,11 +32,11 @@ const BarChartComponent = ({
     };
 
     return (
-        <ChartWrapper {...{ title, subtitle, className, headerRight, loading, emptyMessage, height, loadingMessage }}
+        <ChartWrapper {...{ compact, title, subtitle, className, headerRight, loading, emptyMessage, height, loadingMessage }}
             empty={empty || !hasData}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <BarChart data={rows} layout={vertical ? 'vertical' : 'horizontal'}
-                    barSize={barSize} barCategoryGap={20} margin={{ top: 12, right: 12, bottom: 12, left: 8 }}>
+                    barSize={barSize} barCategoryGap={compact ? "20%" : 20} margin={{ top: 12, right: 12, bottom: 12, left: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                     {vertical ? (
                         <>
@@ -50,7 +50,7 @@ const BarChartComponent = ({
                     ) : (
                         <>
                             <XAxis xAxisId={0} type="category" dataKey="category" tick={tickStyle} />
-                            {axes.map(axis => <YAxis key={axis} yAxisId={axis} type="number" orientation={axis}
+                            {axes.map(axis => <YAxis allowDecimals={allowDecimals} key={axis} yAxisId={axis} type="number" orientation={axis}
                                 tick={tickStyle} domain={domain(axis)} tickFormatter={axisFormat(axis)}
                                 width={axisTitle(axis) ? 78 : 60}
                                 label={axisLabel(axisTitle(axis), axis === 'left' ? -90 : 90,
