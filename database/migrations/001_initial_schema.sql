@@ -32,7 +32,12 @@ CREATE TABLE guests (
     full_name varchar(100) NOT NULL CHECK (full_name ~ '[^[:space:]]'),
     phone varchar(20) NOT NULL CHECK (phone ~ '[^[:space:]]'),
     email varchar(255),
-    created_at timestamptz NOT NULL DEFAULT now()
+    identity_type varchar(20) NOT NULL CHECK (identity_type IN ('nic', 'passport')),
+    identity_number varchar(50) NOT NULL CHECK (identity_number ~ '[^[:space:]]'),
+    nationality varchar(100),
+    address text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE reservations (

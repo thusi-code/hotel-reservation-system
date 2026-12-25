@@ -2,9 +2,7 @@ require("dotenv").config({ quiet: true });
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { randomBytes } = require("node:crypto");
-
-const { hashPassword, validPassword } = require("../src/services/password");
+const bcrypt = require("bcrypt");
 const pool = require("../src/config/db");
 
 const sql = file =>
@@ -34,38 +32,31 @@ async function migrate(client) {
   );
 }
 
-async function seedStaff(client) {
+// Public demonstration credentials for local development only.
+async function insertStaff(client) {
   const accounts = [
-    ["manager01", "Hotel Manager", "manager"],
-    ["receptionist01", "Alex Reed", "receptionist"],
-    ["receptionist02", "Sam Lane", "receptionist"]
+    ["manager01", "Manager 01", "manager", "Manager@01"],
+    ["receptionist01", "Receptionist 01", "receptionist", "Receptionist@01"],
+    ["receptionist02", "Receptionist 02", "receptionist", "Receptionist@02"]
   ];
 
-  const passwords = accounts.map(
-    ([username]) => process.env["SEED_" + username.toUpperCase() + "_PASSWORD"]
-  );
-
-  if (!passwords.every(validPassword)) {
-    console.error("Set all three staff seed passwords to 1-72 UTF-8 bytes each.");
-
-    throw Error("Invalid staff configuration");
+  let added = 0;
+  for (const [username, name, role, password] of accounts) {
+    const result = await client.query(
+      `INSERT INTO users(username, full_name, role, password_hash)
+       VALUES ($1,$2,$3,$4) ON CONFLICT (username) DO NOTHING`,
+      [username, name, role, await bcrypt.hash(password, 10)]
+    );
+    added += result.rowCount;
   }
+  return added;
+}
 
+async function seedStaff(client) {
   await client.query("BEGIN");
 
-  let added = 0;
-
   try {
-    for (const [i, [username, name, role]] of accounts.entries()) {
-      const result = await client.query(
-        `INSERT INTO users(username, full_name, role, password_hash)
-         VALUES ($1,$2,$3,$4) ON CONFLICT (username) DO NOTHING`,
-        [username, name, role, await hashPassword(passwords[i])]
-      );
-
-      added += result.rowCount;
-    }
-
+    const added = await insertStaff(client);
     await client.query("COMMIT");
 
     console.log("Staff accounts added:", added);
@@ -108,19 +99,11 @@ async function seed(client) {
     if (existing.rowCount)
       throw new Error("Partial fixture set. Inspect before reseeding.");
 
-    const actors = {};
-
-    for (const role of ["manager", "receptionist"]) {
-      actors[role] = await insert(
-        "INSERT INTO users(full_name,username,password_hash,role,created_at) VALUES($1,$2,$3,$4,'2026-12-01')",
-        [
-          "Demo " + role,
-          "demo_" + role,
-          await hashPassword(randomBytes(32).toString("hex")),
-          role
-        ]
-      );
-    }
+    await insertStaff(client);
+    const { rows } = await query(
+      "SELECT username, id FROM users WHERE username IN ('manager01', 'receptionist01')"
+    );
+    const actors = Object.fromEntries(rows.map(row => [row.username, row.id]));
 
     const types = [];
 
@@ -154,11 +137,16 @@ async function seed(client) {
       );
 
       const guest = await insert(
-        "INSERT INTO guests(full_name,phone,email,created_at) VALUES($1,$2,$3,'2026-12-02')",
+        `INSERT INTO guests(full_name,phone,email,identity_type,identity_number,nationality,address)
+         VALUES($1,$2,$3,$4,$5,$6,$7)`,
         [
           "Sample Guest " + (i + 1),
           "+1202555010" + i,
-          "guest" + i + "@example.invalid"
+          i === 7 ? null : "guest" + i + "@example.invalid",
+          i % 2 ? "passport" : "nic",
+          i % 2 ? "N000000" + i : "19900210000" + i,
+          i % 2 ? null : "Sri Lankan",
+          i % 2 ? null : (i + 1) + " Example Lane, Sample Town"
         ]
       );
 
@@ -184,7 +172,7 @@ async function seed(client) {
           from,
           to,
           time,
-          actor = actors.receptionist
+          actor = actors.receptionist01
         ) =>
           query(
             `INSERT INTO reservation_events(reservation_id,actor_id,from_status,to_status,occurred_at)
@@ -199,7 +187,7 @@ async function seed(client) {
             "confirmed",
             status,
             "2026-12-08 10:00Z",
-            actors.manager
+            actors.manager01
           );
         } else if (status !== "confirmed") {
           await event(
@@ -260,7 +248,7 @@ async function main(action) {
       return await seedStaff(client);
     }
 
-    if (action === "seed" && process.env.NODE_ENV !== "production")
+    if (action === "seed" && ["development", "test"].includes(process.env.NODE_ENV))
       return await seed(client);
 
     throw Error("Unsupported action or environment");

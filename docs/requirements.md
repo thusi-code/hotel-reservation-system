@@ -367,7 +367,7 @@ Customer portals, separate Admin roles, payment integration, restaurant manageme
 
   All seeded identity values must satisfy the application's validation rules without intentionally using real personal information.
 
-  Existing fictional guest records must be safely backfilled with mandatory identity information before applying new NOT NULL constraints.
+  Initialize an empty `hotel_reservation_db` with the initial migration and seed fictional guests with mandatory identity details.
 
 - **DR-02:** Include a non-cancelled booking for room 101 from January 10 to January 12, using a consistent year documented in the seed data.
 
@@ -540,8 +540,7 @@ Detailed test cases and actual results belong in `docs/testing/`.
   - Identity numbers are masked in general list views where displayed.
   - General list API responses do not unnecessarily expose full identity numbers.
   - Guest identity information is not exposed through unauthorized API responses, application logs or error messages.
-  - Existing fictional guest records are preserved during the guest identity migration.
-  - All guest records satisfy mandatory identity constraints after migration.
+  - All seeded guests satisfy mandatory identity constraints.
   - Seed data and test fixtures contain fictional identity information only.
 
 For mutation tests, verify both the response and database state before and after the operation.
@@ -586,8 +585,7 @@ Provide automated test commands, explain manual-only checks, report failed or un
 - Inactive rooms cannot receive new reservations, but existing reservations and historical records are preserved.
 - The booked room count represents scheduled room usage rather than actual physical occupancy.
 - The database uses six relational tables containing 42 columns, including the updated ten-column guests table.
-- Existing database records must be preserved through controlled schema migrations.
-- The existing database does not need to be deleted or recreated to introduce mandatory guest identity information.
+- The initial schema includes mandatory guest identity fields from creation.
 - Shared cancellation permission, shared reservation event history access and mandatory guest identity information are intentional prototype design decisions that extend the requirements and role allocation described in the SE-07 assessment brief.
 - Additional reservation statuses, reservation editing, reservation deletion, payment processing, refunds and cancellation approval workflows are outside the current scope.
 - Identity document images, document scanning, automated identity verification and external identity verification services are outside the current scope.

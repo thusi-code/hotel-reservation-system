@@ -16,12 +16,11 @@ Set DB_HOST, DB_PORT, DB_USER and DB_PASSWORD privately in backend/.env.
 Keep DB_NAME=hotel_reservation_db. The existing pg pool reads these settings
 and the server checks connectivity before listening. Keep .env out of Git.
 
-Only for databases that are missing, run the corresponding command using
-PostgreSQL client tools on PATH. Substitute your local owner if needed.
+Set NODE_ENV=development. Create the development database only if absent.
+Use PostgreSQL client tools with the host, port and owner from .env.
 
 ```powershell
 createdb -h localhost -p 5432 -U postgres hotel_reservation_db
-createdb -h localhost -p 5432 -U postgres hotel_reservation_test
 ```
 
 From backend run
@@ -30,7 +29,6 @@ From backend run
 npm run db:migrate
 npm run db:verify
 npm run db:seed
-npm run test:db
 ```
 
 The atomic [initial migration](database/migrations/001_initial_schema.sql)
@@ -53,35 +51,31 @@ node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('h
 Paste into .env and clear the clipboard. Use HTTPS for production with
 NODE_ENV=production. Keep the frontend and API on the same site.
 
-For the local staff seed, set distinct private passwords (1-72 UTF-8 bytes)
-in the following variables. Quote values containing spaces or # in .env.
+The development seed creates these local demonstration accounts. Use the
+credentials defined in [the seed script](backend/scripts/database.js) only
+on an isolated development server. Passwords are hashed with bcrypt cost 10.
 
-| Username | Role | Password variable |
+| Full name | Username | Role |
 |---|---|---|
-| manager01 | manager | SEED_MANAGER01_PASSWORD |
-| receptionist01 | receptionist | SEED_RECEPTIONIST01_PASSWORD |
-| receptionist02 | receptionist | SEED_RECEPTIONIST02_PASSWORD |
+| Manager 01 | manager01 | manager |
+| Receptionist 01 | receptionist01 | receptionist |
+| Receptionist 02 | receptionist02 | receptionist |
 
-After migration run these commands from backend.
-
-```powershell
-npm run seed:staff
-npm start
-```
-
-The seed skips existing usernames and preserves their roles and passwords.
+Run `npm run seed:staff` from backend after migration for staff accounts alone.
+The full `npm run db:seed` command includes staff. The seed skips existing usernames and preserves their roles and passwords.
 The server listens on port 5000 by default. See the [API contract](docs/api-documentation.md).
-For testing, create hotel_reservation_test as shown above. From backend run
+For testing, create hotel_reservation_test separately. From backend run
 `npm run test:auth` for the 15 [authentication tests](docs/testing.md)
 or `npm test` for all backend suites. Authentication tests create their own
 fixtures and temporary signing key.
 
 ## Local demonstration
 
-The optional booking seed (`npm run db:seed`) assigns random passwords to
-new demo_manager and demo_receptionist event actors. **Older databases may
-still accept previously published demo passwords.** Keep them isolated and
-have the database owner rotate those credentials before sharing access.
+Booking events reference receptionist01 for confirmations and stays and
+manager01 for cancellations. Each fictional guest has a name, phone, identity
+type (nic or passport) and textual identity number. Email, nationality and
+address are optional. PostgreSQL initializes both guest timestamps.
+
 The booking seed creates two room types, rooms 101–108, eight guests, 16 stays
 and 24 events. Room 101 is booked January 10–12, **2027**. January 11–13
 conflicts, January 12–14 is available and January 12–12 is invalid.
@@ -114,7 +108,7 @@ npm run dev -- --strictPort
 Set `VITE_API_URL=http://localhost:5000/api` in frontend/.env and restart
 Vite after changes. Only public configuration belongs in Vite variables.
 Use localhost for both servers. Open [staff login](http://localhost:5173/login)
-and sign in with manager01 or receptionist01 using the matching private
-backend seed password. Check the role page, refresh to restore the session,
+and sign in with manager01 or receptionist01 using the matching development
+password from the seed script. Check the role page, refresh to restore the session,
 then log out before trying the other role. Both landing pages are temporary.
 See [browser checks](docs/testing.md#frontend-authentication-integration-testing).

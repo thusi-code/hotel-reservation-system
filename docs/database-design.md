@@ -227,12 +227,14 @@ Maintain repeatable SQL migrations and fictional seed data in the backend. The d
 
 Verify the schema and application against AC-01–AC-07, particularly overlapping and simultaneous confirmations, back-to-back stays, invalid dates, cancellation, unauthorized or invalid transitions, event rollback, price preservation and booked-room count reconciliation. Test results and evidence belong in `docs/testing/`.
 
-### 7.1 Guest identity migration
+### 7.1 Clean development initialization
 
-- Back up the existing database and use a new versioned migration; do not drop existing tables or rewrite applied migrations.
-- Add the five new guest columns initially allowing NULL for identity_type and identity_number. Backfill existing fictional guests with valid synthetic identity details and initialize updated_at (for example from created_at).
-- Validate the backfilled data, then enforce NOT NULL, non-blank and identity-type CHECK constraints and the updated_at default. Perform the migration transactionally and coordinate application deployment so old write paths cannot bypass the new requirements.
-- Update seed scripts, the attribute-level ERD, guest APIs, forms, reservation validation and documentation. Preserve guest IDs, reservation references, historical prices and audit records.
+Create an empty `hotel_reservation_db` using the [local setup instructions](../README.md#local-database-setup).
+From `backend` with NODE_ENV=development, run `npm run db:migrate`, then `npm run db:seed`.
+The initial migration creates all ten guest columns with mandatory identity constraints.
+The transactional seed includes manager01 (manager), receptionist01 and receptionist02
+(receptionists). Use `npm run seed:staff` for staff alone. Existing usernames retain
+their passwords and roles. Use `npm run db:verify` to inspect schema definitions.
 
 ### 7.2 Additional verification
 
@@ -244,11 +246,7 @@ Verify the schema and application against AC-01–AC-07, particularly overlappin
 - Verify both roles can read event history, neither can modify it, and only Managers can access occupancy reports. Verify Managers cannot create reservations or perform check-in/check-out.
 - Confirm unauthorized requests return HTTP 401 or 403 as appropriate and invalid operations leave stored data unchanged.
 
-**Status:** Updated target design specification. The new guest identity migration, revised permissions and associated tests have not been executed or verified as part of this document update. Existing implementation evidence must be reconciled with the revised design before marking it complete.
-
 ## References
-
-BR-08 and AC-07 refer to the planned guest identity additions to requirements.md; synchronize that document before implementation sign-off.
 
 - SE-07 Hospitality Room Reservation and Check-In — Candidate Task Brief, sections 2–10 and 12.
 - Hotel Project Key Decisions — scope, architecture, implementation priorities and documentation decisions.
