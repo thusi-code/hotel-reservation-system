@@ -8,6 +8,7 @@ const authRoutes = require("./routes/auth");
 const roomRoutes = require("./routes/rooms");
 const reservationRoutes = require("./routes/reservations");
 const guestRoutes = require("./routes/guests");
+const reportRoutes = require("./routes/reports");
 const { fail } = require("./middleware/auth");
 
 function createApp(db) {
@@ -20,7 +21,7 @@ function createApp(db) {
   app.use(helmet());
 
   const privatePaths = ["/api/auth", "/api/rooms", "/api/room-types", "/api/guests", "/api/reservations"];
-  app.use(privatePaths, (req, res, next) => {
+  app.use([...privatePaths, "/api/reports", "/api/occupancy"], (req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
@@ -37,6 +38,7 @@ function createApp(db) {
   app.use("/api/guests", guestRoutes(db));
 
   app.use("/api/reservations", reservationRoutes(db));
+  app.use("/api", reportRoutes(db));
 
   app.get("/api/health", (req, res) => {
     res.json({
