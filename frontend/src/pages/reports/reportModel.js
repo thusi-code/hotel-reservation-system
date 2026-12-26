@@ -1,6 +1,6 @@
 import { hotelToday, validDate } from "../reservations/stayDates";
 import { money, statuses } from "../reservations/reservationOptions";
-import { formatDate } from "../guests/format";
+import { formatDate } from "@/lib/format";
 
 export const periods = ["Today", "Yesterday", "Specific Date", "This Week", "This Month",
     "Last Month", "This Year", "Custom Date Range"];

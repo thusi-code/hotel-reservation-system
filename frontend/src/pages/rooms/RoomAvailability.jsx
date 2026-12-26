@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, CircleAlert, Inbox, Layers, Loader2, RotateCcw, Search } from "lucide-react";
 
+import { formatDate } from "@/lib/format";
 import Button from "@/components/ui/Button";
 import CardHeader from "@/components/ui/CardHeader";
 import FormCombobox from "@/components/ui/FormCombobox";
 import FormInput from "@/components/ui/FormInput";
-import { getAvailability, roomError } from "@/services/rooms.service";
+import { apiError } from "@/services/api";
+import { getAvailability } from "@/services/rooms.service";
 import { stayDates, useHotelToday } from "../reservations/stayDates";
 import RoomTable from "./RoomTable";
 
 const emptyFilters = { arrival: "", departure: "", room_type_id: "" };
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
 function ResultState({ icon: Icon, title, message, error = false, loading = false }) {
     return (
@@ -78,7 +79,7 @@ export default function RoomAvailability({ options }) {
             const rooms = await getAvailability(params, controller.signal);
             if (!controller.signal.aborted) setResults(rooms);
         } catch (error) {
-            if (!controller.signal.aborted) setError(roomError(error));
+            if (!controller.signal.aborted) setError(apiError(error));
         } finally {
             if (request.current === controller) {
                 request.current = null;
@@ -91,8 +92,8 @@ export default function RoomAvailability({ options }) {
 
     const duration = nights === 1 ? "1 night" : `${nights} nights`;
     const range = results && [
-        dateFormat.format(Date.parse(arrival)),
-        dateFormat.format(Date.parse(departure))
+        formatDate(arrival),
+        formatDate(departure)
     ].join(" – ");
 
     let state;

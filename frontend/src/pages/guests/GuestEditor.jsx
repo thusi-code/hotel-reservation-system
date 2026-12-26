@@ -5,11 +5,12 @@ import Button from "@/components/ui/Button";
 import FormCombobox from "@/components/ui/FormCombobox";
 import FormInput from "@/components/ui/FormInput";
 import { showConfirmation, showError } from "@/lib/alerts";
-import { getGuest, guestError, saveGuest } from "@/services/guests.service";
+import { apiError } from "@/services/api";
+import { getGuest, saveGuest } from "@/services/guests.service";
 import GuestDialog from "./GuestDialog";
 import GuestError from "./GuestError";
 import { identityOptions, nationalityOptions } from "./guestOptions";
-import useGuestData from "./useGuestData";
+import useData from "@/hooks/useData";
 
 const placeholders = {
     nic: "123456789V or 199012345678",
@@ -59,7 +60,7 @@ function validate(guest) {
 }
 
 function EditDetails({ id, ...props }) {
-    const { data, error, refresh } = useGuestData(getGuest, id);
+    const { data, error, refresh } = useData(getGuest, id);
 
     if (error) return <GuestError message={error} retry={refresh} />;
     if (!data) {
@@ -105,7 +106,7 @@ function GuestForm({ guest, dialog, saving, setSaving, onClose, onSaved }) {
 
     async function persist(changes) {
         try {
-            return await saveGuest(changes, guest?.id);
+            return await saveGuest(changes, guest);
         } catch (error) {
             if (error.response?.data?.code !== "POSSIBLE_DUPLICATE_IDENTITY") throw error;
             if (!dialog.current) return;
@@ -119,7 +120,7 @@ function GuestForm({ guest, dialog, saving, setSaving, onClose, onSaved }) {
             });
             if (!dialog.current) return;
             dialog.current.showModal();
-            if (confirmed) return saveGuest(changes, guest?.id, true);
+            if (confirmed) return saveGuest(changes, guest, true);
         }
     }
 
@@ -134,9 +135,12 @@ function GuestForm({ guest, dialog, saving, setSaving, onClose, onSaved }) {
             identity_type: values.identity_type,
             identity_number: values.identity_number.trim(),
             nationality: values.nationality.trim() || null,
-            address: values.address.trim() || null
+            address: values.address === guest?.address ? guest.address : values.address.trim() || null
         };
         const validation = validate(changes);
+        if (changes.address && changes.address !== guest?.address && Array.from(changes.address).length > 500) {
+            validation.address = "Address must contain at most 500 characters.";
+        }
         setErrors(validation);
         if (Object.keys(validation).length) return;
 
@@ -163,7 +167,7 @@ function GuestForm({ guest, dialog, saving, setSaving, onClose, onSaved }) {
                 return;
             }
             dialog.current.close();
-            await showError(guestError(error));
+            await showError(apiError(error));
             dialog.current?.showModal();
         } finally {
             setSaving(false);
@@ -239,6 +243,7 @@ function GuestForm({ guest, dialog, saving, setSaving, onClose, onSaved }) {
                         </span>
                         <textarea
                             name="address"
+                            aria-invalid={Boolean(errors.address)}
                             rows={3}
                             value={values.address}
                             onChange={field("address").onChange}
@@ -247,6 +252,9 @@ function GuestForm({ guest, dialog, saving, setSaving, onClose, onSaved }) {
                             className="mt-2 block w-full resize-y rounded-xl border border-input
                                 bg-card p-3 font-normal focus:ring-2 focus:ring-purple-100"
                         />
+                        {errors.address && (
+                            <span role="alert" className="text-sm text-destructive">{errors.address}</span>
+                        )}
                     </label>
                 </section>
                 {errors.form && (

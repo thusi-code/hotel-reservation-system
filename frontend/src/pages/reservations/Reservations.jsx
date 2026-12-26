@@ -12,8 +12,8 @@ import useAuth from "@/hooks/useAuth";
 import { showSuccess } from "@/lib/alerts";
 import { getReservations } from "@/services/reservations.service";
 import { getRoomTypes } from "@/services/rooms.service";
-import useGuestData from "../guests/useGuestData";
-import { formatDate } from "../guests/format";
+import useData from "@/hooks/useData";
+import { formatDate } from "@/lib/format";
 import { LoadError, Status } from "./ReservationInfo";
 import { money, statuses } from "./reservationOptions";
 import { useHotelToday } from "./stayDates";
@@ -42,9 +42,9 @@ export default function Reservations() {
         departure_date: state?.departure_date ?? ""
     }));
     const [creating, setCreating] = useState(() => Boolean(state?.newReservation));
-    const types = useGuestData(getRoomTypes, null);
+    const types = useData(getRoomTypes, null);
     const options = types.data?.map(type => ({ value: type.id, label: type.name })) ?? [];
-    const { data, loading, error, refresh } = useGuestData(getReservations, query, query.search ? 250 : 0);
+    const { data, loading, error, refresh } = useData(getReservations, query, query.search ? 250 : 0);
     const { actions, details } = useReservationActions(today, refresh);
     const { page, page_size, sort, direction } = query;
     const total = data?.total ?? 0;

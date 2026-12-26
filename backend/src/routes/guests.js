@@ -1,6 +1,7 @@
 const express = require("express");
 
 const { authenticate, authorize, trustedOrigin, fail } = require("../middleware/auth");
+const { validId, validateGuest: validate, bookingEligible } = require("../validation");
 const { guestService } = require("../services/guests");
 
 const optional = ["email", "nationality", "address"];
@@ -26,11 +27,9 @@ function validateBody(body) {
   if (body.identity_number) body.identity_number = body.identity_number.toUpperCase();
 }
 
-const { validateGuest: validate, bookingEligible } = require("../validation");
-
 function validateRequest(req, res, next) {
   const { id } = req.params;
-  if (id !== undefined && (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647)) {
+  if (id !== undefined && !validId(id)) {
     return fail(res, 400, "Invalid guest ID.");
   }
 
@@ -64,7 +63,7 @@ module.exports = function guestRoutes(db) {
   });
 
   router.get("/:id", read, async (req, res) => {
-    const guest = await service.find(req.params.id);
+    const guest = await service.find(req.params.id, { editing: req.user.role === "receptionist" });
     if (!guest) return fail(res, 404, "Guest not found.");
 
     res.json({ success: true, data: { guest, bookingEligible: bookingEligible(guest) } });
@@ -85,15 +84,23 @@ module.exports = function guestRoutes(db) {
 
     const existing = id ? await service.find(id, { editing: true }) : null;
     if (id && !existing) return fail(res, 404, "Guest not found.");
+    const version = req.get("X-Guest-Version");
+    if (id && version !== undefined && version !== existing.version) {
+      return fail(res, 409, "Guest details changed. Reopen the guest and try again.");
+    }
 
     const record = { ...existing, ...req.body };
     const errors = validate(record);
+    if (record.address && record.address !== existing?.address && Array.from(record.address).length > 500) {
+      errors.address = "Address must contain at most 500 characters.";
+    }
     if (Object.keys(errors).length) {
       return res.status(400).json({ success: false, message: "Validation failed", errors });
     }
 
-    const matched = await service.hasMatch(record, id);
-    if (matched && req.get("X-Confirm-Duplicate-Identity") !== "true") {
+    const confirmed = req.get("X-Confirm-Duplicate-Identity") === "true";
+    const { guest, duplicate } = await service.save(record, id, confirmed);
+    if (duplicate) {
       return res.status(409).json({
         success: false,
         code: "POSSIBLE_DUPLICATE_IDENTITY",
@@ -101,7 +108,6 @@ module.exports = function guestRoutes(db) {
       });
     }
 
-    const guest = await service.save(record, id);
     if (!guest) return fail(res, 409, "Guest details changed. Reopen the guest and try again.");
 
     res.status(id ? 200 : 201).json({

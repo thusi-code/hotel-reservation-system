@@ -1,5 +1,5 @@
 import { BedDouble, CalendarDays, Coins, UserRound } from "lucide-react";
-import { formatDate } from "../guests/format";
+import { formatDate } from "@/lib/format";
 import { identityLabels } from "../guests/guestOptions";
 import { money, statuses } from "./reservationOptions";
 

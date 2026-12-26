@@ -38,8 +38,8 @@ import useAuth from "@/hooks/useAuth";
 import { getDashboard } from "@/services/reservations.service";
 
 // Shared feature utilities and hooks
-import { formatDate } from "./guests/format";
-import useGuestData from "./guests/useGuestData";
+import { formatDate } from "@/lib/format";
+import useData from "@/hooks/useData";
 import { reservationDistribution } from "./reports/reportModel";
 import { LoadError, Status } from "./reservations/ReservationInfo";
 import { statuses } from "./reservations/reservationOptions";
@@ -419,7 +419,7 @@ export default function Dashboard() {
     const day = useHotelToday();
 
     // Dashboard data loading
-    const { data, loading, error, refresh } = useGuestData(
+    const { data, loading, error, refresh } = useData(
         getDashboard,
         `${user.role}:${day}`
     );

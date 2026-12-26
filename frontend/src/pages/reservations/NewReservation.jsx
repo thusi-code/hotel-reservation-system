@@ -4,13 +4,14 @@ import Button from "@/components/ui/Button";
 import FormCombobox from "@/components/ui/FormCombobox";
 import FormInput from "@/components/ui/FormInput";
 import { getGuest, getGuests } from "@/services/guests.service";
-import { getAvailability, roomError } from "@/services/rooms.service";
+import { apiError } from "@/services/api";
+import { getAvailability } from "@/services/rooms.service";
 import { createReservation } from "@/services/reservations.service";
 import { showError } from "@/lib/alerts";
 import { stayDates } from "./stayDates";
 import GuestDialog from "../guests/GuestDialog";
-import useGuestData from "../guests/useGuestData";
-import { formatDate } from "../guests/format";
+import useData from "@/hooks/useData";
+import { formatDate } from "@/lib/format";
 import { GuestInfo, LoadError, ReservationInfo } from "./ReservationInfo";
 import { money } from "./reservationOptions";
 
@@ -18,7 +19,7 @@ const steps = ["Guest and Stay Details", "Select Available Room", "Review and Co
 
 function GuestPicker({ guest, select, issue }) {
     const [search, setSearch] = useState("");
-    const { data, loading, error, refresh } = useGuestData(getGuests, search, search ? 250 : 0);
+    const { data, loading, error, refresh } = useData(getGuests, search, search ? 250 : 0);
     const guests = data ?? [];
     const choices = guest && !search && !guests.some(item => item.id === guest.id) ? [guest, ...guests] : guests;
     return (
@@ -79,7 +80,7 @@ export default function NewReservation({ options, today, onClose, onSaved }) {
     const pending = useRef(false);
     const { arrival, departure } = params;
     const { errors, nights, minDeparture } = stayDates(params, today);
-    const rooms = useGuestData(loadRooms, step === 1 && nights ? params : null);
+    const rooms = useData(loadRooms, step === 1 && nights ? params : null);
     const selected = rooms.data?.find(item => item.id === room?.id);
     if (step && !nights && !busy) setStep(0);
     const issue = guestError || (attempted && !guest ? "Select a registered guest." : "");
@@ -149,7 +150,7 @@ export default function NewReservation({ options, today, onClose, onSaved }) {
                 return;
             }
             dialog.current?.close();
-            await showError(roomError(err));
+            await showError(apiError(err));
             dialog.current?.showModal();
         } finally {
             pending.current = false;

@@ -42,7 +42,6 @@ function notification(icon, title) {
 export const showSuccess = notification('success', 'Success');
 export const showError = notification('error', 'Something went wrong');
 export const showWarning = notification('warning', 'Warning');
-export const showInfo = notification('info', 'Information');
 
 export async function showConfirmation(options = {}) {
     const result = await openDialog('question', {

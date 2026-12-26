@@ -54,6 +54,8 @@ function createApp(db) {
     });
   });
 
+  app.use("/api", (req, res) => fail(res, 404, "API route not found."));
+
   // Centralized error handling middleware
   app.use((error, req, res, next) => {
     if (res.headersSent) return res.end();

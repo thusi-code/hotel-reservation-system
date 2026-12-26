@@ -10,7 +10,7 @@ import ModernCard from "@/components/ui/ModernCard";
 import PageHeader from "@/components/ui/PageHeader";
 import { getCalendarReservations } from "@/services/reservations.service";
 import { getRoomTypes } from "@/services/rooms.service";
-import useGuestData from "../guests/useGuestData";
+import useData from "@/hooks/useData";
 import ReservationDrawer from "./ReservationDrawer";
 import { LoadError, Status } from "./ReservationInfo";
 import { statuses } from "./reservationOptions";
@@ -74,11 +74,11 @@ export default function ReservationCalendar() {
     const [filters, setFilters] = useState(initial);
     const [date, setDate] = useState("");
     const [drawer, setDrawer] = useState(null);
-    const types = useGuestData(getRoomTypes, null);
+    const types = useData(getRoomTypes, null);
     const query = useMemo(() => range && ({
         ...filters, arrival_date: range.start, departure_date: range.end
     }), [range, filters]);
-    const { data, loading, error, refresh } = useGuestData(loadEvents, query, filters.search ? 250 : 0);
+    const { data, loading, error, refresh } = useData(loadEvents, query, filters.search ? 250 : 0);
     const active = range?.view ?? "dayGridMonth";
 
     function datesSet({ startStr, endStr, view }) {

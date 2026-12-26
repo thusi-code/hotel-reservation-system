@@ -1,4 +1,4 @@
-import api, { requestMessage } from "./api";
+import api from "./api";
 
 export async function getGuests(search, signal) {
     const { data } = await api.get("/guests", { params: { search }, signal });
@@ -15,18 +15,15 @@ export async function getGuestHistory(id, signal) {
     return data.data;
 }
 
-export async function saveGuest(values, id, confirmed = false) {
-    const config = confirmed ? { headers: { "X-Confirm-Duplicate-Identity": "true" } } : {};
+export async function saveGuest(values, guest, confirmed = false) {
+    const headers = {};
+    if (guest) headers["X-Guest-Version"] = guest.version;
+    if (confirmed) headers["X-Confirm-Duplicate-Identity"] = "true";
+    const config = { headers };
+    const id = guest?.id;
     const { data } = id
         ? await api.patch(`/guests/${id}`, values, config)
         : await api.post("/guests", values, config);
 
     return data.message;
-}
-
-export function guestError(error) {
-    const { status, data } = error.response ?? {};
-    if ([400, 404, 409].includes(status) && data?.message) return data.message;
-    if (status === 401) return "Your session has expired. Please sign in again.";
-    return requestMessage(error);
 }

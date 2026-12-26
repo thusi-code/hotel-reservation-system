@@ -8,7 +8,8 @@ import CardHeader from "@/components/ui/CardHeader";
 import FormCombobox from "@/components/ui/FormCombobox";
 import FormInput from "@/components/ui/FormInput";
 import { showError } from "@/lib/alerts";
-import { roomError, saveRoom, saveRoomType } from "@/services/rooms.service";
+import { apiError } from "@/services/api";
+import { saveRoom, saveRoomType } from "@/services/rooms.service";
 
 function initialValues(record, isType) {
     if (isType) {
@@ -140,7 +141,7 @@ export default function RoomEditor({ record, isType, options, onClose, onSaved, 
         } catch (error) {
             if (!dialog.current || error.response?.status === 401) return;
 
-            const message = roomError(error);
+            const message = apiError(error);
             if ([400, 409].includes(error.response?.status)) {
                 setErrors({ form: message });
             } else {

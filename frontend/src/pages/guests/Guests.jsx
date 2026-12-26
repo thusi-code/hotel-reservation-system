@@ -13,9 +13,9 @@ import { getGuests } from "@/services/guests.service";
 import GuestDrawer from "./GuestDrawer";
 import GuestEditor from "./GuestEditor";
 import GuestError from "./GuestError";
-import { formatDate } from "./format";
+import { formatDate } from "@/lib/format";
 import { identityLabels } from "./guestOptions";
-import useGuestData from "./useGuestData";
+import useData from "@/hooks/useData";
 import "./GuestDrawer.css";
 
 const columns = [
@@ -76,7 +76,7 @@ export default function Guests() {
     const [panel, setPanel] = useState(() => canCreate && state?.registerGuest ? { mode: "add" } : null);
     const drawerOpen = panel?.mode === "overview" || panel?.mode === "history";
     const query = search.trim();
-    const { data, loading, error, refresh } = useGuestData(getGuests, query, query ? 250 : 0);
+    const { data, loading, error, refresh } = useData(getGuests, query, query ? 250 : 0);
 
     function close() {
         setPanel(null);

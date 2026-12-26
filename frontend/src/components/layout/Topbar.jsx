@@ -19,16 +19,7 @@ import {
 import { isAlertOpen } from '@/lib/alerts';
 import useLogout from './useLogout';
 import { cn } from '@/lib/utils';
-import { ROLES } from '@/config/permissions';
-
-// ========================================
-// ROLE LABELS
-// ========================================
-
-const ROLE_LABELS = {
-    [ROLES.RECEPTIONIST]: 'Receptionist',
-    [ROLES.MANAGER]: 'Manager'
-};
+import { ROLE_LABELS } from '@/config/permissions';
 
 // ========================================
 // TOPBAR COMPONENT

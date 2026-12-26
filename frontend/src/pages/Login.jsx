@@ -43,6 +43,9 @@ function Login() {
                 if (!value) {
                     return "Password is required";
                 }
+                if (new TextEncoder().encode(value).length > 72) {
+                    return "Password exceeds 72 bytes";
+                }
                 return "";
 
             default:

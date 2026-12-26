@@ -43,8 +43,14 @@ function guestService(db) {
     return rows[0];
   }
 
-  async function hasMatch(guest, id) {
-    const { rows } = await db.query(
+  async function saveLocked(client, guest, id, confirmed) {
+    const number = guest.identity_number.replace(/[\s-]/g, "");
+    // Take the lock before the lookup so a waiting writer sees the prior commit.
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtext($1), hashtext(upper($2)))",
+      [guest.identity_type, number]
+    );
+    const { rows } = await client.query(
       `SELECT EXISTS (
          SELECT 1
          FROM guests
@@ -52,13 +58,11 @@ function guestService(db) {
            AND ${documentKey} = upper($2)
            AND id IS DISTINCT FROM $3::integer
        ) AS matched`,
-      [guest.identity_type, guest.identity_number.replace(/[\s-]/g, ""), id ?? null]
+      [guest.identity_type, number, id ?? null]
     );
 
-    return rows[0].matched;
-  }
+    if (rows[0].matched && !confirmed) return { duplicate: true };
 
-  async function save(guest, id) {
     const values = [
       guest.full_name,
       guest.phone,
@@ -71,7 +75,7 @@ function guestService(db) {
 
     // Guard the validated PATCH snapshot against a concurrent staff edit.
     const result = id
-      ? await db.query(
+      ? await client.query(
           `UPDATE guests
            SET full_name = $1,
                phone = $2,
@@ -85,7 +89,7 @@ function guestService(db) {
            RETURNING ${summaryFields}, updated_at`,
           [...values, id, guest.version]
         )
-      : await db.query(
+      : await client.query(
           `INSERT INTO guests (
              full_name, phone, email, identity_type, identity_number, nationality, address
            )
@@ -94,7 +98,25 @@ function guestService(db) {
           values
         );
 
-    return result.rows[0];
+    return { guest: result.rows[0] };
+  }
+
+  async function save(guest, id, confirmed) {
+    // A caller with an open transaction owns its commit and connection.
+    if (db.getTransactionStatus?.() === "T") return saveLocked(db, guest, id, confirmed);
+
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+      const result = await saveLocked(client, guest, id, confirmed);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async function history(id) {
@@ -114,7 +136,7 @@ function guestService(db) {
     return rows;
   }
 
-  return { list, find, hasMatch, save, history };
+  return { list, find, save, history };
 }
 
 module.exports = { guestService };

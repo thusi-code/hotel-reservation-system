@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { CalendarCheck, History } from "lucide-react";
 import { getReservation } from "@/services/reservations.service";
 import GuestDialog from "../guests/GuestDialog";
-import useGuestData from "../guests/useGuestData";
+import useData from "@/hooks/useData";
 import "../guests/GuestDrawer.css";
 import { LoadError, ReservationInfo, Section, Status } from "./ReservationInfo";
 import { hotelZone } from "./stayDates";
@@ -61,7 +61,7 @@ function loadDetails({ id }, signal) {
 export default function ReservationDrawer({ row, trigger, revision, busy, onClose, actions }) {
     const dialog = useRef(null);
     const request = useMemo(() => ({ id: row.id, revision }), [row.id, revision]);
-    const result = useGuestData(loadDetails, request);
+    const result = useData(loadDetails, request);
     useLayoutEffect(() => {
         const root = document.getElementById("root");
         const html = document.documentElement;

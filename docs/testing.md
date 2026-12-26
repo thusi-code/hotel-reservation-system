@@ -15,9 +15,11 @@ It applies the initial migration only to an empty schema. Two random staff
 fixtures use bcrypt and a shared transaction on one PostgreSQL connection.
 Teardown rolls back fixtures and closes the pool. Identity sequences may advance.
 Tests use a temporary secret, a trusted HTTPS Origin on POST and explicit
-cookie forwarding. A test-only route checks manager access. Each run has
+cookie forwarding. AUTH-T11 checks the Manager-only occupancy endpoint. Each run has
 fresh limiter and revocation state. Successful logins are discounted and
 distinct token IDs isolate logout cases.
+
+The [consolidated report](testing/testing-report.md) records the latest automated security regressions, Chrome checks and dependency audits. The dated results below are historical.
 
 ## Evidence for 24 December 2026
 
@@ -36,18 +38,16 @@ or unexecuted cases in this suite. AUTH-T11 covers part of AC-05.
 | AUTH-T08 | NFR-01 | No cookie | GET me | 401, authentication required | 401, authentication required | PASS |
 | AUTH-T09 | NFR-01 | Malformed JWT | GET me | 401, authentication required | 401, authentication required | PASS |
 | AUTH-T10 | NFR-01 | Expired signed JWT | GET me | 401, authentication required | 401, authentication required | PASS |
-| AUTH-T11 | FR-01, NFR-01, AC-05 | Receptionist cookie | Request manager-only test route | 403, forbidden | 403, forbidden | PASS |
+| AUTH-T11 | FR-01, NFR-01, AC-05 | Receptionist cookie | Request the then-current Manager test route (now replaced by `/api/occupancy`) | 403, forbidden | 403, forbidden | PASS |
 | AUTH-T12 | FR-01 | Valid cookie | POST logout | 200, cookie cleared | 200, cookie cleared | PASS |
 | AUTH-T13 | NFR-01 | Logged out | GET me with old cookie | 401, authentication required | 401, authentication required | PASS |
 | AUTH-T14 | NFR-01 | Local and production settings | Inspect login cookies | HttpOnly, Strict, /api, 3600 s, Secure only in production | HttpOnly, Strict, /api, 3600 s, Secure only in production | PASS |
 | AUTH-T15 | NFR-01 | Manager | Inspect login, me and logout JSON | Only approved fields, no hash or JWT | Only approved fields, no hash or JWT | PASS |
 
 Manual seed check (DR-03) added three development users on the first run
-and zero on the second. All three roles and cost-12 hashes matched local configuration.
+and zero on the second. The three accounts’ role assignments and cost-12 hashes matched local configuration.
 
-Deferred checks include rate limiting, Origin and CSRF rejection, CORS, SQL
-injection, additional validation boundaries, automated seed idempotency,
-browser integration and full role coverage. Cookie tests inspect headers
+Later cases AUTH-T16–T18 cover the password byte boundary, login throttling, Origin rejection, CORS and selected headers. See the [manual reservation evidence](testing/manual-testing-report.md) for role controls and responsive layouts. Full security coverage and automated seed idempotency are not established by these checks. Cookie tests inspect headers
 without a TLS deployment. Revocation resets on restart and is local to one
 process. These results do not establish full security coverage.
 
@@ -60,8 +60,8 @@ profile and the seeded accounts. Credentials came from the ignored backend
 environment. The initial setup attempt stopped before browser scenarios
 began. The complete rerun passed all 12, with zero failed, blocked or unrun.
 
-Follow the [startup instructions](../README.md#frontend-staff-login).
-Use a fresh browser profile and the matching private seed passwords.
+Follow the [startup instructions](../README.md#7-running-the-application).
+Use a fresh browser profile and the public local demonstration credentials.
 Run each row from its stated precondition. For T05 and T06 count requests
 in Network. For T09 inspect cookie presence without copying values. For T12
 stop the local API only after the form loads, then restart it after the check.

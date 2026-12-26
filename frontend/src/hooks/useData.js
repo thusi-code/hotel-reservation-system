@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { guestError } from "@/services/guests.service";
+import { apiError } from "@/services/api";
 
-export default function useGuestData(load, value, delay = 0) {
+export default function useData(load, value, delay = 0) {
     const [revision, setRevision] = useState(0);
     const [result, setResult] = useState(null);
 
@@ -14,7 +14,7 @@ export default function useGuestData(load, value, delay = 0) {
                 const data = await load(value, signal);
                 if (!signal.aborted) setResult({ ...request, data });
             } catch (error) {
-                if (!signal.aborted) setResult({ ...request, error: guestError(error) });
+                if (!signal.aborted) setResult({ ...request, error: apiError(error) });
             }
         }, delay);
 

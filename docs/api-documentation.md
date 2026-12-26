@@ -99,7 +99,7 @@ Authenticates a staff account and sets the session cookie. The JSON body is limi
 | Required field | Validation |
 |---|---|
 | `username` | String, trimmed, nonblank, at most 50 characters, no NUL. Lookup uses the stored username without case folding. |
-| `password` | Nonempty string of at most 72 UTF-8 bytes. Whitespace is preserved. The server verifies the stored bcrypt hash. |
+| `password` | Nonempty string of at most 72 UTF-8 bytes. Whitespace is preserved. The browser and server enforce the byte limit. New hashes, seed accounts and dummy comparisons use bcrypt cost 12. Existing hashes retain their original cost. |
 
 **200 OK**
 
@@ -284,7 +284,7 @@ Returns active and inactive rooms ordered by room number as text. Each record in
 
 | Optional query parameter | Behavior |
 |---|---|
-| `search` | Trimmed, case-insensitive literal substring of the room number. Empty text matches all. NUL is rejected. |
+| `search` | Up to 255 Unicode code points before trimming. Case-insensitive literal substring of the room number. Empty text matches all. NUL is rejected. |
 | `room_type_id` | Positive ID matching the room's type. An unknown valid ID returns an empty list. |
 | `is_active` | Exact lowercase `true` or `false`. Omit to include both statuses. |
 
@@ -514,7 +514,7 @@ Optional `search` is a single trimmed string of up to 255 characters. Empty or a
 
 #### Guest details
 
-Returns the full document number and address to either staff role. The example uses a synthetic passport. `bookingEligible` checks mandatory fields only.
+Returns the full document number and address to either staff role. The example uses a synthetic passport. `bookingEligible` checks mandatory fields only. Receptionist detail responses also include `data.guest.version`, an opaque string derived from PostgreSQL `xmin`.
 
 `GET /api/guests/9`
 
@@ -551,7 +551,7 @@ Send a nonempty object containing only these keys. Strings are trimmed and rejec
 | `identity_type` | Required | Lowercased to `nic` or `passport` |
 | `identity_number` | Required | Uppercased, 1–50 characters. NIC requires nine digits plus V or X, or twelve digits. Passport accepts Unicode letters and numbers in groups separated by single spaces or hyphens. |
 | `nationality` | Optional | Up to 100 characters |
-| `address` | Optional | Text without an application length limit |
+| `address` | Optional | Up to 500 Unicode code points after trimming for new or changed values. Unchanged longer addresses are preserved. |
 
 Optional fields accept null or blank as null. List, history and write responses mask the document as `****` plus its last four characters if longer than four. Only detail reads show full values. See section 8 for duplicate handling.
 
@@ -871,12 +871,13 @@ Successful reads, login, logout, updates and transitions return 200. Resource cr
 | 429 | `{"success":false,"message":"Too many login attempts. Please try again later."}` | Login limiter |
 | 500 | `{"success":false,"message":"Internal server error"}` | Unexpected failure before headers are sent |
 
-Login and guest validation can add field errors, e.g. `{"success":false,"message":"Validation failed","errors":{"identity_type":"Select NIC or Passport."}}`. Parser errors omit field details. Unregistered URLs have no custom JSON 404 handler. If headers have already been sent the error handler ends the response.
+Login and guest validation can add field errors, e.g. `{"success":false,"message":"Validation failed","errors":{"identity_type":"Select NIC or Passport."}}`. Parser errors omit field details. Unmatched requests reaching the `/api` fallback return HTTP 404 with `{"success":false,"message":"API route not found."}`. Earlier authentication or validation middleware can reject a request first. If headers have already been sent the error handler ends the response.
 
 ## 8. Validation and Business Rules
 
 - **Dates and availability.** Calendar dates must round-trip as `YYYY-MM-DD`, years 0001–9999. Availability and creation reject past arrivals using Asia/Colombo. The half-open overlap rule in AVAIL-01 also governs confirmation. A cancelled stay releases dates subject to active status and other bookings. Early checkout leaves the original interval in place.
-- **Guest protection.** Both staff roles can read full documents on guest and reservation detail only. Never log them or use real identities in examples. Search can match normalized documents even though results are masked. Guest PATCH merges and validates the stored row and guards the update with its PostgreSQL `xmin` version read during that request. Duplicate checking compares normalized numbers within the same identity type, excluding the edited guest. It is advisory and separate from the save. A match returns 409 `{"success":false,"code":"POSSIBLE_DUPLICATE_IDENTITY","message":"Another guest has matching document details. Review before saving."}`. After review, repeat with `X-Confirm-Duplicate-Identity: true`.
+- **Guest protection.** Both staff roles can read full documents on guest and reservation detail only. Never log them or use real identities in examples. Search can match normalized documents even though results are masked. Guest PATCH merges and validates the stored row and checks `xmin` again at write time. Send the detail version in `X-Guest-Version` on PATCH and any confirmation retry. A mismatch returns HTTP 409 with `Guest details changed. Reopen the guest and try again.` Clients omitting the header retain protection only against changes during the request.
+- **Duplicate warning.** A transaction-scoped advisory lock serializes writes by identity type and normalized document number. A separate lookup after locking sees the preceding commit and excludes the edited guest. The check and save share one transaction. No global uniqueness constraint applies. A match returns 409 `{"success":false,"code":"POSSIBLE_DUPLICATE_IDENTITY","message":"Another guest has matching document details. Review before saving."}`. After review, repeat with `X-Confirm-Duplicate-Identity: true`.
 - **Concurrent confirmation.** The [reservation service](../backend/src/services/reservations.js) validates the guest under `FOR SHARE`, locks the room `FOR UPDATE`, rechecks active status and conflicting stays, then revalidates dates after waiting. A concurrent room update conflicts with this lock. The [GiST exclusion constraint](../database/migrations/001_initial_schema.sql) prevents two overlapping non-cancelled bookings for one room from committing. SQLSTATE `23P01` maps to 409.
 - **Pricing.** The [UI preview](../frontend/src/pages/reservations/NewReservation.jsx) estimates cost locally. Confirmation generates a `BK-` reference with 20 uppercase hexadecimal characters and snapshots the locked room rate. PostgreSQL generates `total_nights = departure_date - arrival_date` and `total_amount = total_nights × nightly_rate_snapshot` using date and numeric arithmetic. Later rate changes preserve booked prices. Numeric overflow (`22003`) maps to 400.
 - **Lifecycle and audit.** Transitions lock the reservation before checking its current status. Checked-out and cancelled states are terminal. No booking edit/delete or manual event writes exist. Creation and each transition run in a transaction with one event containing the authenticated actor ID, previous status (null at creation), resulting status and database timestamp. Failure rolls back both changes and releases the client. Permission failures precede mutation. Room and guest saves use individual SQL writes.
@@ -884,7 +885,7 @@ Login and guest validation can add field errors, e.g. `{"success":false,"message
 
 ## 9. Assessment API Compliance Matrix
 
-Source review against *SE-07 Hospitality Room Reservation And Check-In*, sections 2–6, especially section 4 of `SE-07_hospitality_room_reservation_and_check-in.pdf`. Exact Match denotes the required method, normalized path, named inputs and required capability. The brief specifies no POST field names or response schema. Express `:id` represents `{id}`. Access extensions are identified separately. No runtime acceptance or concurrency tests were performed for this review.
+This matrix compares the recorded SE-07 contracts with the implemented routes and [finalized requirements](requirements.md). The original brief is not bundled with this repository. Exact Match refers to the listed method, normalized path, named inputs and capability. Express `:id` represents `{id}`. Access extensions are identified separately. No runtime acceptance or concurrency tests were performed for this review.
 
 | Required contract | Implemented route | Inputs and roles | Status | Business rules and differences |
 |---|---|---|---|---|
@@ -894,4 +895,4 @@ Source review against *SE-07 Hospitality Room Reservation And Check-In*, section
 | `GET /occupancy?date=` | `GET /api/occupancy` | Manager. Required query `date` | Exact Match | Distinct booked rooms, departure excluded, future confirmed stays included. |
 | `GET /guests/{id}/reservations` | `GET /api/guests/:id/reservations` | Staff. Guest ID only | Exact Match | Full booking history including cancellations, masked guest summary. |
 
-**Review findings.** No required route is missing. The brief assigns cancellation to Managers without explicitly stating exclusivity. The finalized project matrix also grants it to Receptionists. A Manager-only interpretation would require a permission decision. Mandatory identity and shared audit access are documented project extensions. For the January boundary demonstration in section 5, use dates that have not passed at the hotel, since earlier arrivals fail validation before overlap is evaluated.
+**Review findings.** No required route is missing. The [permission matrix](permission-matrix.md) explicitly permits both Managers and Receptionists to cancel confirmed reservations. Mandatory identity and shared audit access are documented project extensions. For the [January boundary demonstration](../README.md#booking-boundaries), use the rolling example once the fixed dates are past. Earlier arrivals fail validation before overlap is evaluated.

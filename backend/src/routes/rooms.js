@@ -83,7 +83,9 @@ function validateQuery(query, availability) {
     return stayError(query.arrival, query.departure);
   }
 
-  if (query.search !== undefined && !validText(query.search)) return "Invalid room search.";
+  if (query.search !== undefined && (!validText(query.search) || Array.from(query.search).length > 255)) {
+    return "Enter a room search of up to 255 characters.";
+  }
   if (query.is_active !== undefined && !["true", "false"].includes(query.is_active)) {
     return "Active status must be true or false.";
   }

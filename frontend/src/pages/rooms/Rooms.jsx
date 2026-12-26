@@ -22,7 +22,8 @@ import { hasPermission, PERMISSIONS } from "@/config/permissions";
 import useAuth from "@/hooks/useAuth";
 import { showConfirmation, showError, showSuccess } from "@/lib/alerts";
 import RoomEditor from "@/pages/manager/RoomEditor";
-import { getInventory, roomError, saveRoom } from "@/services/rooms.service";
+import { apiError } from "@/services/api";
+import { getInventory, saveRoom } from "@/services/rooms.service";
 import RoomAvailability from "./RoomAvailability";
 import RoomTable from "./RoomTable";
 
@@ -101,7 +102,7 @@ export default function Rooms() {
                 const data = await getInventory(controller.signal);
                 if (!controller.signal.aborted) setInventory(data);
             } catch (error) {
-                if (!controller.signal.aborted) setError(roomError(error));
+                if (!controller.signal.aborted) setError(apiError(error));
                 controller.abort();
             }
         }, 0);
@@ -136,7 +137,7 @@ export default function Rooms() {
                 : "Room activated successfully."
             );
         } catch (error) {
-            if (error.response?.status !== 401) showError(roomError(error));
+            if (error.response?.status !== 401) showError(apiError(error));
         } finally {
             setChanging(null);
         }
@@ -275,7 +276,7 @@ export default function Rooms() {
                             [&_select]:min-w-0 [&_select]:truncate"
                         searchPlaceholder="Search by room number"
                         searchValue={filters.search}
-                        onSearchChange={search => setFilters({ ...filters, search })}
+                        onSearchChange={search => setFilters({ ...filters, search: Array.from(search).slice(0, 255).join("") })}
                         onReset={() => setFilters(emptyFilters)}
                         filters={[
                             {

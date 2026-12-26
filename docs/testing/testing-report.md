@@ -2,7 +2,7 @@
 
 ## 1. Testing Overview
 
-The project owner confirmed **107 passing tests across seven suites in 14.978 seconds**. Section 5 maps the executed cases to source assertions. Section 6 links the four mandatory acceptance criteria to that evidence.
+On December 26, 2026, **114 tests passed across eight suites in 17.058 seconds on the last of three consecutive full runs**. The prior owner-reported baseline was 107 passing tests in seven suites in 16.176 seconds. Section 5 maps the cases to assertions and Section 6 summarizes the core booking criteria.
 
 ## 2. Testing Objectives and Scope
 
@@ -12,16 +12,22 @@ The suite checks core staff workflows, authentication, role restrictions, valida
 
 The Node.js backend uses Express, PostgreSQL through `pg`, Jest and Supertest. The [backend package](../../backend/package.json) declares Jest `^30.5.2` and Supertest `^7.3.2`. From `backend/`, `npm test` invokes `jest --runInBand`. Focused scripts include `npm run test:db` and `npm run test:auth`. The dedicated database is `hotel_reservation_test`.
 
+### Reproducing the suite
+
+Follow the [installation steps](../../README.md#5-installation-and-configuration) and [test database instructions](../../README.md#11-testing). Create `hotel_reservation_test` once if absent, using the configured PostgreSQL host, port and account. Keep the development database separate. Test setup checks the connected database and prepares the schema and fixtures. Do not run `db:reset` for tests.
+
+From `backend/`, run `npm test` for all suites. Use `npm run test:auth` or `npm run test:db` for authentication or database checks. To select another suite, use its source path, for example `npm test -- --runTestsByPath tests/guest-security.test.js`.
+
 ## 4. Testing Methodology
 
 - Direct SQL cases check PostgreSQL error codes, named constraints, generated amounts, transaction rollback and persisted rows.
 - Supertest sends HTTP requests to the real Express application. Temporary staff accounts sign in through `POST /api/auth/login`. Tests reuse the returned cookies and send the trusted Origin on writes except when exercising security failures.
-- [Shared utilities](../../backend/tests/integration.js) prepare fixtures and sessions for rooms, reservations, calendar and occupancy. Relative dates use the hotel day in Asia/Colombo and UTC calendar arithmetic. Fixed January 2027 fixtures support reproducible historical counts.
+- [Shared utilities](../../backend/tests/integration.js) prepare fixtures and sessions for rooms, reservations, guest security, calendar and occupancy. Relative dates use the hotel day in Asia/Colombo and UTC calendar arithmetic. Fixed January 2027 fixtures support reproducible historical counts.
 - Reservation tests compare stored bookings and events before and after rejected writes. The concurrency case holds a room lock until two independent request sessions are blocked, then releases it and checks both responses and the committed result. Serial Jest execution still permits concurrent requests within a case.
 
 ## 5. Detailed Test Cases and Results
 
-Each parameterized Jest invocation has its own row. Assertions and loops within one invocation stay together. Authentication IDs and the original DB01–DB09 groups are preserved, with suffixes for individual database cases. Other IDs follow source order. Actual results summarize the assertions satisfied in the owner's all-pass run. The supplied terminal output is aggregate evidence, without individual response logs.
+Each parameterized Jest invocation has its own row. Assertions and loops within one invocation stay together. Authentication IDs and the original DB01–DB09 groups are preserved, with suffixes for individual database cases. Case IDs remain stable as regression cases are added. The tables summarize the assertions in the passing suite.
 
 ### 5.1 Database Integration Testing
 
@@ -66,7 +72,7 @@ Each parameterized Jest invocation has its own row. Assertions and loops within 
 
 ### 5.2 Authentication Testing
 
-[auth.test.js](../../backend/tests/auth.test.js) · 15 cases
+[auth.test.js](../../backend/tests/auth.test.js) · 18 cases
 
 | Test ID | Test Scenario | Expected Result | Actual Result | Status |
 |---|---|---|---|---|
@@ -80,11 +86,14 @@ Each parameterized Jest invocation has its own row. Assertions and loops within 
 | AUTH-T08 | No token | Require authentication for the current user. | 401, authentication required. | Passed |
 | AUTH-T09 | Malformed JWT | Reject the invalid cookie. | 401, authentication required. | Passed |
 | AUTH-T10 | Expired JWT | Reject the signed token after its lifetime. | 401, authentication required. | Passed |
-| AUTH-T11 | Receptionist on test-only Manager route | Deny access through the role middleware. | 403 Forbidden. | Passed |
+| AUTH-T11 | Receptionist on Manager-only `GET /api/occupancy` | Deny access through the role middleware. | 403 Forbidden. | Passed |
 | AUTH-T12 | Logout | Clear the access cookie at /api with a past expiry. | 200, empty cookie expiring January 1, 1970. | Passed |
 | AUTH-T13 | Reuse logged-out token | Reject the original cookie after logout. | 200 logout followed by 401. | Passed |
 | AUTH-T14 | Cookie settings in test and production modes | Require HttpOnly, SameSite=Strict, Path=/api and Max-Age=3600. Require Secure only in production mode. | Both 200 responses matched the respective flags. | Passed |
 | AUTH-T15 | Safe authentication bodies | Limit login, current-user and logout responses to the expected public fields. | All three 200 bodies matched exactly. | Passed |
+| AUTH-T16 | Password boundary and compatibility | Check bcrypt cost 12, verify an older cost-10 hash and submit 72 and 73 UTF-8 bytes. | Valid length reaches credential checking (401 for a wrong password). Excess length returns 400. | Passed |
+| AUTH-T17 | Origin and throttling | Reject missing and foreign origins, then send ten invalid forms and an eleventh attempt. | 403 for origin failures, ten 400 responses, then 429. | Passed |
+| AUTH-T18 | Unknown API path | Check JSON, credentialed CORS and Helmet on an unmatched GET. | 404 with a safe message and nosniff. Only the trusted origin receives the allow-origin header. | Passed |
 
 ### 5.3 Guests Management Testing
 
@@ -101,7 +110,7 @@ Each parameterized Jest invocation has its own row. Assertions and loops within 
 
 ### 5.4 Rooms Management and Availability Testing
 
-[rooms.test.js](../../backend/tests/rooms.test.js) · 16 cases
+[rooms.test.js](../../backend/tests/rooms.test.js) · 17 cases
 
 | Test ID | Test Scenario | Expected Result | Actual Result | Status |
 |---|---|---|---|---|
@@ -121,6 +130,7 @@ Each parameterized Jest invocation has its own row. Assertions and loops within 
 | ROOM-T14 | Room 101 January boundaries | For a January 10–12 stay, block 11–13, allow 12–14 and reject 12–12. Shift the fixture to a future January if needed. | 200 searches excluded then included 101. Zero nights returned 400. | Passed |
 | ROOM-T15 | Cancelled room 104 stay | Allow an overlapping availability search against a cancelled fixture. | 200, room 104 included. | Passed |
 | ROOM-T16 | Invalid availability ranges | Reject missing dates, February 30, past arrival and reversed dates. | 400 for every range. | Passed |
+| ROOM-T17 | Search length | Submit 255 and 256 Unicode code points. | 200 and 400 respectively. | Passed |
 
 ### 5.5 Reservations Management Testing
 
@@ -179,7 +189,17 @@ Each parameterized Jest invocation has its own row. Assertions and loops within 
 | OCC-T04 | Second round and empty date | Count all eight January 20 bookings and none on January 19. | 200, counts 8 and 0 respectively. | Passed |
 | OCC-T05 | Invalid occupancy date | Reject missing date, February 29 in 2027 and slash-formatted input. | 400 for all three queries. | Passed |
 
-## 6. Mandatory Acceptance Criteria Verification
+### 5.8 Guest security
+
+[guest-security.test.js](../../backend/tests/guest-security.test.js) · 3 cases
+
+| ID | Scenario | Verified result | Status |
+|---|---|---|---|
+| SEC-G01 | Competing normalized passport writes | PostgreSQL reported the second session waiting. After the first commit the API returned 409 with one row stored. Explicit confirmation returned 201 and two rows. | Passed |
+| SEC-G02 | Stale guest form | A current version saved successfully. A stale retry with duplicate confirmation returned 409 and preserved the newer phone. | Passed |
+| SEC-G03 | Address boundaries | 500 Unicode characters accepted, 501 rejected on creation and edit. Failed edit preserved the original address. A longer legacy address survived an unrelated update. | Passed |
+
+## 6. Acceptance criteria and requirement coverage
 
 | Acceptance criterion | Test IDs | Verification method | Result |
 |---|---|---|---|
@@ -187,41 +207,71 @@ Each parameterized Jest invocation has its own row. Assertions and loops within 
 | AC-02 — Allow adjacent stays and reject zero nights | DB04.01, DB04.05, DB05, ROOM-T14, RES-T12, RES-T13 | Compare room 101 availability on the specified January boundaries with SQL and booking API outcomes. | Passed |
 | AC-03 — Release cancelled dates and protect checked-in stays | DB03.03, DB06, ROOM-T15, RES-T22, RES-T24, RES-T25 | Exercise both cancellation roles, compare availability before and after, rebook and check rejected transitions against stored history. | Passed |
 | AC-04 — Count booked rooms and calculate booking totals | DB05, DB07, RES-T03, RES-T14, OCC-T02–OCC-T04 | Compare GET /api/occupancy with manual seed counts using arrival ≤ date < departure. Check nights × snapshot rate and preservation after rate edits. | Passed |
+| AC-05 — Authorization | AUTH-T01–T15, GST-T01–T02, ROOM-T01–T04, RES-T01–T02, RES-T24–T25, CAL-T01, OCC-T01, RES-M06 | Compare API role enforcement with visible reservation controls. | Listed checks passed. Full UI permission coverage remains unverified. |
+| AC-06 — Core workflow | ROOM-T05–T16, GST-T03, GST-T06, RES-T03, RES-T15–T18, RES-T24–T25, CAL-T01–T05, OCC-T01–T05, RES-M01–RES-M06 | Combine module assertions and reservation screenshots. | Component evidence only. The full workflow, including preview and live front-desk actions, was not recorded end to end. |
+| AC-07 — Guest identity and information | GST-T01–T06, SEC-G01–SEC-G03, RES-T04, RES-T06–T08, RES-T15–T16, CAL-T02 | Check required fields, masking, shared contacts, duplicate warnings, stale edits, history and eligibility. | Listed checks passed. Complete document-format coverage and infrastructure log privacy remain unverified. |
+
+The [manual report](manual-testing-report.md) supplies RES-M01 through RES-M07. Its seven results are separate from the 114 Jest cases.
+
+| Project requirements | Evidence |
+|---|---|
+| FR-01, NFR-01 — Staff access and security | AUTH-T01–T18 and role checks under AC-05 |
+| FR-02, FR-04, BR-01–BR-03 — Inventory and availability | ROOM-T01–T17, DB04.01–DB04.05, RES-T10–T13, RES-T26 |
+| FR-03, BR-08 — Guest records | GST-T01–T06 and SEC-G01–SEC-G03 |
+| FR-05, FR-06, FR-09, BR-04–BR-06, NFR-02 — Booking integrity and audit events | DB01–DB09, RES-T01–T26 |
+| FR-07, FR-08, BR-07 — Reservation views and occupancy | RES-T15–T18, CAL-T01–T05, OCC-T01–T05 |
+| NFR-03 — Usability and errors | [Browser notes](../testing.md) and RES-M01–RES-M07. RES-M07 is a partial pass. |
+| NFR-04 — Maintainability and repeatability | [Project structure](../../README.md#12-project-structure), shared setup and repeated runs in section 7 |
+| NFR-05, DR-01–DR-03 — Reproducibility and privacy | [Setup and reset](../../README.md#6-database-setup-and-reset), [sample accounts](../../README.md#8-sample-staff-credentials), [fixtures](../../README.md#9-demonstration-data), ROOM-T14, GST-T03 and section 8. Jest does not exercise development reset. |
 
 ## 7. Final Test Execution Summary
 
-The project owner supplied this local execution record for `npm test` from `backend/`.
+The recorded pre-maintenance execution of `npm test` from `backend/` on December 26, 2026 used Node.js 24.14.0 and the isolated test database.
 
 ```text
-Test Suites: 7 passed, 7 total
-Tests:       107 passed, 107 total
+Test Suites: 8 passed, 8 total
+Tests:       114 passed, 114 total
 Snapshots:   0 total
-Time:        14.978 s, estimated 15 s
+Time:        17.058 s, estimated 19 s
 Ran all test suites.
 ```
 
 | Metric | Result |
 |---|---:|
-| Test suites | 7 |
-| Passed suites | 7 |
-| Total tests | 107 |
-| Passed tests | 107 |
+| Test suites | 8 |
+| Passed suites | 8 |
+| Total tests | 114 |
+| Passed tests | 114 |
 | Failed tests | 0 |
 | Skipped tests | 0 |
 | Snapshots | 0 |
 | Pass rate | 100% |
-| Execution time | 14.978 seconds |
+| Execution time | 17.058 seconds |
 
 | Module | Total | Passed | Failed | Skipped |
 |---|---:|---:|---:|---:|
 | Database Integration | 34 | 34 | 0 | 0 |
-| Authentication | 15 | 15 | 0 | 0 |
+| Authentication | 18 | 18 | 0 | 0 |
 | Guests Management | 6 | 6 | 0 | 0 |
-| Rooms Management and Availability | 16 | 16 | 0 | 0 |
+| Rooms Management and Availability | 17 | 17 | 0 | 0 |
 | Reservations Management | 26 | 26 | 0 | 0 |
 | Reservation Calendar | 5 | 5 | 0 | 0 |
 | Occupancy Reports | 5 | 5 | 0 | 0 |
-| **Total** | **107** | **107** | **0** | **0** |
+| Guest security | 3 | 3 | 0 | 0 |
+| **Total** | **114** | **114** | **0** | **0** |
+
+### SEC-G01 synchronization correction and repeat verification
+
+A reported 113/114 run failed to observe the waiting guest request. A two-connection check on `hotel_reservation_test` reproduced the cause. A transaction that had already read `pg_stat_activity` could not see a newly opened connection until the transaction ended. Repeated reads could therefore miss the HTTP writer even while it waited.
+
+SEC-G01 now reads live `pg_locks` entries, matches the granted and waiting two-key advisory locks by database and both keys, and checks that the first backend blocks a distinct waiter. Polling limits are unchanged. The test commits only after observing that wait, then checks HTTP 409 and one stored row before explicit confirmation returns HTTP 201 and two rows. Cleanup releases the first connection and awaits the request even on the rollback path. Application locking and normalization were unchanged.
+
+| Consecutive runs on December 26, 2026 | Result | Jest durations in order |
+|---|---|---|
+| SEC-G01 only | 5/5 passed, two unrelated cases filtered per run | 2.849, 2.860, 2.605, 2.720, 2.631 s |
+| Full `npm test` | 3/3 passed, each with 8 suites and 114 tests, zero skipped | 17.991, 18.513, 17.058 s |
+
+A final database check found zero remaining guest security fixtures.
 
 ## 8. Database Isolation and Cleanup
 
@@ -231,11 +281,12 @@ The suites override the database name before loading the pool and check `current
 
 - Database cases start transactions and roll back open work. The two-session case explicitly removes the committed winner's event and reservation.
 - Authentication, guest, room, calendar and occupancy suites roll back their enclosing transactions. Guest and room cases also roll back to per-case savepoints.
+- Guest security cases use committed temporary records and independent connections. Cleanup targets the unique per-case guest name and temporary staff IDs.
 - Reservation operations use the pool so committed staff, guest and room fixtures are visible to independent transactions. Cleanup deletes events before reservations, then removes the temporary room and guest and checks for remaining records. Suite teardown checks the number of temporary staff deleted. Clients are released and pools closed.
 
 ### Earlier execution and inspection evidence
 
-A previous backend run reported zero matching temporary guests, rooms and staff after cleanup. The owner's terminal summary records suite outcomes only. No tests or database inspections were performed while preparing this report.
+A previous backend run reported zero matching temporary guests, rooms and staff after cleanup.
 
 The earlier database record dated December 24, 2026 documents local PostgreSQL 17.12, a successful initial migration into an existing development database with no public tables, and separate creation, migration and seeding of the test database. These historical findings describe the schema at that time. Guest identity fields have since expanded the guest table.
 
@@ -244,14 +295,33 @@ The earlier database record dated December 24, 2026 documents local PostgreSQL 1
 - A seed rerun skipped existing fixture references. Readback found eight rooms, eight guests, 16 reservations, two cancellations, 24 events and zero latest-event mismatches. Both bcrypt comparisons succeeded.
 - The first database-only run passed 33 of 34 cases. Updating all reservations to one missing room triggered overlap error 23P01 before foreign-key validation. Targeting a single row isolated 23503. Both subsequent runs passed 34 of 34 with no skips. These historical runs are excluded from Section 7.
 
+### Security verification on December 26, 2026
+
+Headless Chrome used the local Vite client and Express API with temporary staff and guest records in `hotel_reservation_test`. The initial page-load attempt timed out. The retry passed these checks and the temporary rows were deleted.
+
+- The login form displayed the 72-byte error for a multibyte password exceeding the limit. Room search retained 255 characters from a 256-character input.
+- A Receptionist saw the address error at 501 characters. A 500-character edit reached the duplicate warning. Explicit confirmation saved a second matching passport, verified in PostgreSQL.
+- A concurrent database update caused a stale form to show the reopen-and-retry message. A Manager could view the guest list without Add or Edit controls.
+
+The browser checks are separate from the Jest totals. Code review confirmed that new seed and dummy hashes share the cost-12 password helper. Existing accounts are not automatically rehashed.
+
+### Dependency audits
+
+| npm audit scope | Backend | Frontend |
+|---|---:|---:|
+| Production (`--omit=dev`) | 0 | 0 |
+| Full (`--include=dev`) | 18 moderate | 0 |
+
+The backend findings are in the Jest development chain, including glob, minimatch and test-exclude. npm proposed Jest 30.4.2, outside the declared `^30.5.2` range. No compatible fix was verified. Jest was retained and no forced changes were made. These counts reflect the registry at audit time.
+
 ## 9. Testing Limitations
 
-The original SE-07 brief was unavailable in the repository. Traceability uses the finalized project requirements. AUTH-T11 exercises a test-only route. Production permissions are evidenced by the module cases.
+The original SE-07 brief was unavailable in the repository. Traceability uses the finalized project requirements. AUTH-T11 exercises the actual Manager-only occupancy route. JWT revocations and login rate limits are held in memory and do not survive process restarts or synchronize across instances. Clients omitting `X-Guest-Version` cannot detect edits made before their PATCH request.
 
-Manager and Receptionist dashboards, advanced analytics, additional estimated revenue reporting, PDF and CSV exports, Health Check, frontend rendering and responsiveness, and FullCalendar visual interactions fall outside this suite. They require separate manual verification where applicable. This report makes no claim of manual completion.
+Manager and Receptionist dashboards, advanced analytics, additional estimated revenue reporting, PDF and CSV exports, Health Check, frontend rendering and responsiveness, and FullCalendar visual interactions fall outside this suite. They require separate manual verification where applicable. The [manual reservation report](manual-testing-report.md) separately records six passes and one partial pass. The 360 px summary-label wrapping issue remains open. No post-cleanup test run is claimed. Production HTTPS, proxy logging and multi-instance session behaviour were not verified.
 
-The 100% pass rate applies to the 107 executed cases. It does not measure source-code coverage or establish that the application is defect-free.
+The 100% pass rate applies to the 114 executed cases. It does not measure source-code coverage or establish that the application is defect-free.
 
 ## 10. Conclusion
 
-The confirmed run satisfied all four mandatory backend criteria. The evidence covers concurrent booking prevention, date boundaries, cancellation and status controls, scheduled occupancy and stored booking totals.
+The recorded run passed the backend checks mapped to AC-01 through AC-04. Section 6 identifies the limits of the evidence for AC-05 through AC-07. The evidence covers concurrent booking prevention, date boundaries, cancellation and status controls, scheduled occupancy and stored booking totals.

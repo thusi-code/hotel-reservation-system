@@ -203,6 +203,12 @@ test("invalid room values and IDs are rejected", async () => {
 });
 
 // Room search and combined filtering
+test("room search accepts 255 Unicode characters and rejects 256", async () => {
+  const search = "😀".repeat(255);
+  await app.get(rooms).query({ search }).expect(200);
+  await app.get(rooms).query({ search: search + "a" }).expect(400);
+});
+
 test("room search combines type and active filters", async () => {
   await app
     .write("post", rooms, {

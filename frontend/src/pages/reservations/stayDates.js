@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatDate } from "../guests/format";
+import { formatDate } from "@/lib/format";
 
 export const hotelZone = "Asia/Colombo";
 const calendar = new Intl.DateTimeFormat("sv-SE", {

@@ -4,6 +4,11 @@ export const ROLES = Object.freeze({
     MANAGER: 'manager'
 });
 
+export const ROLE_LABELS = Object.freeze({
+    [ROLES.RECEPTIONIST]: 'Receptionist',
+    [ROLES.MANAGER]: 'Manager'
+});
+
 export const PERMISSIONS = Object.freeze({
 
     DASHBOARD_VIEW: 'dashboard:view',

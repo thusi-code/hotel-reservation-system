@@ -1,4 +1,4 @@
-import api, { requestMessage } from "./api";
+import api from "./api";
 
 export async function getRoomTypes(_, signal) {
     const { data } = await api.get("/room-types", { signal });
@@ -36,13 +36,4 @@ export async function saveRoomType(values, id) {
         : await api.post("/room-types", values);
 
     return data.message;
-}
-
-export function roomError(error) {
-    const { status, data } = error.response || {};
-
-    if (status === 401) return "Your session has expired. Please sign in again.";
-    if ([400, 404, 409].includes(status) && data?.message) return data.message;
-
-    return requestMessage(error);
 }

@@ -15,9 +15,10 @@ import RecordTable from "@/components/ui/RecordTable";
 import StatCard from "@/components/ui/StatCard";
 import useAuth from "@/hooks/useAuth";
 import { showError } from "@/lib/alerts";
-import { getRoomTypes, roomError } from "@/services/rooms.service";
+import { apiError } from "@/services/api";
+import { getRoomTypes } from "@/services/rooms.service";
 import { getReport } from "@/services/reports.service";
-import useGuestData from "../guests/useGuestData";
+import useData from "@/hooks/useData";
 import { LoadError, Status } from "../reservations/ReservationInfo";
 import { statuses, money } from "../reservations/reservationOptions";
 import { hotelToday } from "../reservations/stayDates";
@@ -130,7 +131,7 @@ function ReportTab({ kind, types }) {
                 }
                 setResult({ range, table, data: response });
             } catch (err) {
-                if (!signal.aborted) setResult(old => ({ range, table, error: roomError(err),
+                if (!signal.aborted) setResult(old => ({ range, table, error: apiError(err),
                     data: old?.range === range ? old.data : null }));
             }
         }, table.search ? 280 : 0);
@@ -210,7 +211,7 @@ function ReportTab({ kind, types }) {
 export default function Reports() {
     const [params] = useSearchParams();
     const kind = tabs.find(tab => tab.value === params.get("tab"))?.value ?? "occupancy";
-    const types = useGuestData(getRoomTypes, null);
+    const types = useData(getRoomTypes, null);
     return <div className="@container min-w-0 space-y-5">
         <PageHeader title="Reports & Analytics" centered={false}
             description="Monitor hotel performance, room bookings and estimated revenue."

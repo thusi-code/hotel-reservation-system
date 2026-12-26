@@ -18,18 +18,9 @@ import useLogout from './useLogout';
 import { cn } from '@/lib/utils';
 
 import { getNavigationByRole } from '@/config/navigation';
-import { ROLES } from '@/config/permissions';
+import { ROLE_LABELS } from '@/config/permissions';
 
 import SidebarItem from './SidebarItem';
-
-// ========================================
-// ROLE LABELS
-// ========================================
-
-const ROLE_LABELS = {
-    [ROLES.RECEPTIONIST]: 'Receptionist',
-    [ROLES.MANAGER]: 'Manager'
-};
 
 // ========================================
 // SIDEBAR CONTENT

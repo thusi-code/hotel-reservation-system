@@ -5,7 +5,7 @@ import { hasPermission } from "@/config/permissions";
 import useAuth from "@/hooks/useAuth";
 import { showConfirmation, showError, showSuccess } from "@/lib/alerts";
 import { transitionReservation } from "@/services/reservations.service";
-import { roomError } from "@/services/rooms.service";
+import { apiError } from "@/services/api";
 import { statuses } from "./reservationOptions";
 import { checkInError } from "./stayDates";
 import ReservationDrawer from "./ReservationDrawer";
@@ -46,7 +46,7 @@ export default function useReservationActions(today, refresh, readOnly = false) 
             await showSuccess(`${row.booking_reference} - ${label}`);
         } catch (err) {
             refreshReservation();
-            await showError(roomError(err));
+            await showError(apiError(err));
         } finally {
             pending.current = false;
             setBusy(false);

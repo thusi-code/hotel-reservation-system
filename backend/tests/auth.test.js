@@ -13,7 +13,6 @@ Object.assign(process.env, {
 const pool = require("../src/config/db");
 const { migrate } = require("../scripts/database");
 const { hashPassword } = require("../src/services/password");
-const { authenticate, authorize } = require("../src/middleware/auth");
 const createApp = require("../src/app");
 
 let db, api, manager, receptionist;
@@ -36,9 +35,7 @@ beforeAll(async () => {
   }
   manager = await fixture("manager");
   receptionist = await fixture("receptionist");
-  const app = createApp(db);
-  app.get("/api/test/manager", authenticate, authorize("manager"), (req, res) => res.sendStatus(204));
-  api = request(app);
+  api = request(createApp(db));
 }, 30000);
 
 // Transaction rollback and database resource cleanup
@@ -63,6 +60,41 @@ const logout = value => post("logout").set("Cookie", value);
 const invalid = { success: false, message: "Invalid username or password" };
 const required = { success: false, message: "Authentication required" };
 const success = user => ({ success: true, message: "Login successful", data: { user } });
+
+test("new hashes use cost 12 and login enforces the UTF-8 byte boundary", async () => {
+  const bcrypt = require("bcrypt");
+  const boundary = "é".repeat(36);
+  const hash = await hashPassword(boundary);
+  expect(bcrypt.getRounds(hash)).toBe(12);
+  const legacy = await bcrypt.hash(boundary, 10);
+  const { verifyPassword } = require("../src/services/password");
+  expect(await verifyPassword(boundary, legacy)).toBe(true);
+  await login({ username: manager.username, password: boundary }).expect(401, invalid);
+  const response = await login({ username: manager.username, password: boundary + "a" }).expect(400);
+  expect(response.body.errors.password).toBe("Password exceeds 72 bytes");
+});
+
+test("login rejects untrusted origins and limits repeated failures", async () => {
+  const isolated = request(createApp(db));
+  const attempt = () => isolated.post("/api/auth/login");
+  await attempt().send({}).expect(403);
+  await attempt().set("Origin", "https://other.invalid").send({}).expect(403);
+  for (let i = 0; i < 10; i++) {
+    await attempt().set("Origin", origin).send({}).expect(400);
+  }
+  await attempt().set("Origin", origin).send({}).expect(429);
+});
+
+test("unknown API paths return JSON and security headers with restricted CORS", async () => {
+  const path = "/api/unknown";
+  await api.get(path).set("Origin", origin)
+    .expect("Access-Control-Allow-Origin", origin)
+    .expect("Access-Control-Allow-Credentials", "true")
+    .expect("X-Content-Type-Options", "nosniff")
+    .expect(404, { success: false, message: "API route not found." });
+  const denied = await api.get(path).set("Origin", "https://other.invalid").expect(404);
+  expect(denied.headers["access-control-allow-origin"]).toBeUndefined();
+});
 
 // Staff login and credential validation tests
 test("AUTH-T01 Manager login", async () => {
@@ -117,7 +149,8 @@ test("AUTH-T10 Expired JWT", async () => {
 
 // Role-based access control test
 test("AUTH-T11 Receptionist denied manager access", async () => {
-  await api.get("/api/test/manager").set("Cookie", cookie(await signIn(receptionist)))
+  await api.get("/api/occupancy").query({ date: "2027-01-11" })
+    .set("Cookie", cookie(await signIn(receptionist)))
     .expect(403, { success: false, message: "Forbidden" });
 });
 

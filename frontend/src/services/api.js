@@ -18,4 +18,11 @@ export function requestMessage(error) {
     }
 }
 
+export function apiError(error) {
+    const { status, data } = error.response ?? {};
+    if (status === 401) return "Your session has expired. Please sign in again.";
+    if ([400, 404, 409].includes(status) && data?.message) return data.message;
+    return requestMessage(error);
+}
+
 export default api;

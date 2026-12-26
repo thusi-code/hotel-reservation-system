@@ -18,9 +18,10 @@ import Button from "@/components/ui/Button";
 import { getGuest, getGuestHistory } from "@/services/guests.service";
 import GuestDialog from "./GuestDialog";
 import GuestError from "./GuestError";
-import { formatDate } from "./format";
+import { formatDate } from "@/lib/format";
+import { statuses } from "../reservations/reservationOptions";
 import { identityLabels } from "./guestOptions";
-import useGuestData from "./useGuestData";
+import useData from "@/hooks/useData";
 
 const amounts = new Intl.NumberFormat("en-LK", {
     minimumFractionDigits: 2,
@@ -35,13 +36,6 @@ const updatedTime = new Intl.DateTimeFormat("en-GB", {
     timeStyle: "short",
     timeZone: "UTC"
 });
-
-const statuses = {
-    confirmed: ["Confirmed", "bg-blue-50 text-blue-700"],
-    checked_in: ["Checked in", "bg-emerald-50 text-emerald-700"],
-    checked_out: ["Checked out", "bg-gray-100 text-gray-600"],
-    cancelled: ["Cancelled", "bg-red-50 text-red-600"]
-};
 
 const tabs = [
     { value: "overview", label: "Overview", icon: User },
@@ -196,7 +190,7 @@ function GuestOverview({ guest }) {
 }
 
 function Booking({ booking }) {
-    const [label, color] = statuses[booking.status];
+    const status = statuses[booking.status];
 
     return (
         <li className="guest-booking space-y-3 rounded-xl border bg-card p-3 md:p-4">
@@ -205,8 +199,8 @@ function Booking({ booking }) {
                     <span className="sr-only">Booking reference </span>
                     {booking.booking_reference}
                 </h4>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${color}`}>
-                    {label}
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${status.historyBadge}`}>
+                    {status.historyLabel ?? status.label}
                 </span>
             </div>
             <div className="flex items-center gap-2 text-sm">
@@ -266,7 +260,7 @@ function Reservations({ bookings }) {
 export default function GuestDrawer({ guest, mode, onModeChange, onClose, trigger }) {
     const prefix = useId();
     const history = mode === "history";
-    const { data, error, loading, refresh } = useGuestData(
+    const { data, error, loading, refresh } = useData(
         history ? getGuestHistory : getGuest,
         guest.id
     );
